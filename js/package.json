@@ -1,0 +1,21 @@
+{
+  "name": "loopdose",
+  "version": "0.1.0",
+  "description": "Read-only JavaScript client for the LoopDose AI capability pricing index.",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": ["index.js", "index.d.ts", "README.md"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test" },
+  "keywords": ["ai", "agents", "mcp", "pricing", "capabilities", "llm"],
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/loopdose/loopdose.git", "directory": "js" },
+  "homepage": "https://nectar-community.netlify.app"
+}
