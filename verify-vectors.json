@@ -1,0 +1,239 @@
+{
+ "number": [
+  [
+   "1.234,56 €",
+   1234.56
+  ],
+  [
+   "$1,234.56",
+   1234.56
+  ],
+  [
+   "12,5",
+   12.5
+  ],
+  [
+   "1.234",
+   1234
+  ],
+  [
+   "0.125",
+   0.125
+  ],
+  [
+   "-3,00",
+   -3
+  ],
+  [
+   "abc",
+   null
+  ],
+  [
+   "4,889.62 EUR",
+   4889.62
+  ],
+  [
+   "15.252,53 €",
+   15252.53
+  ],
+  [
+   7,
+   7
+  ],
+  [
+   "1,234,567",
+   1234567
+  ]
+ ],
+ "date": [
+  [
+   "2026-03-07",
+   "2026-03-07"
+  ],
+  [
+   "07/03/2026",
+   "2026-03-07"
+  ],
+  [
+   "7 March 2026",
+   "2026-03-07"
+  ],
+  [
+   "March 7, 2026",
+   "2026-03-07"
+  ],
+  [
+   "7 de marzo de 2026",
+   "2026-03-07"
+  ],
+  [
+   "31/02/2026",
+   null
+  ],
+  [
+   "2026/3/7",
+   "2026-03-07"
+  ],
+  [
+   "7-3-26",
+   "2026-03-07"
+  ],
+  [
+   "nonsense",
+   null
+  ]
+ ],
+ "id": [
+  [
+   "inv-2026 / 0042",
+   "INV20260042"
+  ],
+  [
+   "ESB12848050",
+   "ESB12848050"
+  ],
+  [
+   "a-00931",
+   "A00931"
+  ],
+  [
+   null,
+   null
+  ]
+ ],
+ "text": [
+  [
+   "  Acme, S.L. ",
+   "acme s l"
+  ],
+  [
+   "Huerta Verde Distribuciones",
+   "huerta verde distribuciones"
+  ],
+  [
+   "Menú de catering",
+   "menu de catering"
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   null,
+   null
+  ]
+ ],
+ "run": {
+  "contract": {
+   "task": "Extract invoice fields for parity tests",
+   "unit": "invoice",
+   "acceptance": {
+    "verifier": "field_match",
+    "fields": [
+     {
+      "name": "invoice_number",
+      "type": "id"
+     },
+     {
+      "name": "invoice_date",
+      "type": "date"
+     },
+     {
+      "name": "supplier",
+      "type": "text"
+     },
+     {
+      "name": "total",
+      "type": "number",
+      "tolerance": 0.01
+     }
+    ],
+    "min_fields": 3
+   }
+  },
+  "items": [
+   {
+    "id": "a",
+    "output": {
+     "invoice_number": "inv 1",
+     "invoice_date": "05/01/2026",
+     "supplier": "ACME, S.L.",
+     "total": "121,00"
+    },
+    "reference": {
+     "invoice_number": "INV-1",
+     "invoice_date": "2026-01-05",
+     "supplier": "Acme S.L.",
+     "total": 121
+    }
+   },
+   {
+    "id": "b",
+    "output": {
+     "invoice_number": "INV-2",
+     "invoice_date": "2026-01-06",
+     "supplier": "x",
+     "total": "1.000,02"
+    },
+    "reference": {
+     "invoice_number": "INV-2",
+     "invoice_date": "2026-01-06",
+     "supplier": "Beta",
+     "total": 1000
+    }
+   },
+   {
+    "id": "c",
+    "output": {},
+    "reference": {
+     "invoice_number": "INV-3",
+     "invoice_date": "2026-01-07",
+     "supplier": "Gamma",
+     "total": 3
+    }
+   }
+  ],
+  "expected": {
+   "contract_version": "loopdose.task-contract/0.1",
+   "verifier": "field_match",
+   "attempted": 3,
+   "accepted": 1,
+   "acceptance_rate": 0.3333,
+   "items": [
+    {
+     "id": "a",
+     "accepted": true,
+     "matched": 4,
+     "fields": {
+      "invoice_number": true,
+      "invoice_date": true,
+      "supplier": true,
+      "total": true
+     }
+    },
+    {
+     "id": "b",
+     "accepted": false,
+     "matched": 2,
+     "fields": {
+      "invoice_number": true,
+      "invoice_date": true,
+      "supplier": false,
+      "total": false
+     }
+    },
+    {
+     "id": "c",
+     "accepted": false,
+     "matched": 0,
+     "fields": {
+      "invoice_number": false,
+      "invoice_date": false,
+      "supplier": false,
+      "total": false
+     }
+    }
+   ]
+  }
+ }
+}

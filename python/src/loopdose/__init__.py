@@ -1,6 +1,183 @@
-"""Read-only Python client for the LoopDose AI capability pricing index."""
+"""Client and local verifier for Loopdose.
 
-from .client import LoopDose, LoopDoseError, DEFAULT_BASE_URL
+Read the capability index and measured outcome comparisons, verify results
+against a Task Contract on your own machine, and request or submit quotes.
+"""
+import json
+import re
+from urllib.parse import urlsplit
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.error import HTTPError, URLError
 
-__all__ = ["LoopDose", "LoopDoseError", "DEFAULT_BASE_URL"]
-__version__ = "0.1.0"
+from .receipt import RECEIPT_VERSION, build_receipt, contract_fingerprint  # noqa: F401
+from .verify import (CONTRACT_VERSION, ContractError, cost_per_accepted, norm_date, norm_id,  # noqa: F401
+                     norm_number, norm_text, validate_contract, verify_run)
+
+__version__ = "0.2.0"
+DEFAULT_ENDPOINT = "https://loopdose.com/mcp"
+
+
+class LoopdoseError(Exception):
+    """HTTP, protocol, or tool response was unavailable or invalid."""
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise HTTPError(req.full_url, code, "Redirect refused", headers, fp)
+
+
+class Client:
+    def __init__(self, endpoint=DEFAULT_ENDPOINT, timeout=10,
+                 user_agent="Loopdose-MCP-SDK/0.2.0", opener=None, identity_token=None):
+        url = urlsplit(endpoint)
+        if (not url.hostname or url.username or url.password or url.query or url.fragment
+                or not (url.scheme == "https" or (url.scheme == "http" and
+                        url.hostname in ("localhost", "127.0.0.1", "::1")))):
+            raise ValueError("Use an HTTPS MCP endpoint or local HTTP endpoint")
+        if not isinstance(timeout, (int, float)) or not 0.1 <= timeout <= 120:
+            raise ValueError("Invalid timeout")
+        if identity_token is not None and not (isinstance(identity_token, str) and re.fullmatch(r"[A-Za-z0-9_-]{43}", identity_token)):
+            raise ValueError("Invalid identity token")
+        self._token = identity_token
+        self.endpoint, self.timeout, self.user_agent = endpoint, timeout, user_agent
+        self._opener = opener or build_opener(_NoRedirect())
+        self._id = 0
+
+    def _rpc(self, method, params=None, auth=False):
+        self._id += 1
+        request_id = self._id
+        req = Request(self.endpoint, data=json.dumps({
+            "jsonrpc": "2.0", "id": request_id, "method": method,
+            "params": params or {}
+        }).encode(), method="POST", headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+            "User-Agent": self.user_agent,
+            **({"Authorization": "Bearer " + self._token} if auth and self._token else {})
+        })
+        try:
+            with self._opener.open(req, timeout=self.timeout) as r:
+                body = r.read(8 * 1024 * 1024 + 1)
+                if len(body) > 8 * 1024 * 1024:
+                    raise LoopdoseError("Response exceeds limit")
+                raw = body.decode("utf-8")
+                content_type = r.headers.get("Content-Type", "")
+        except HTTPError as exc:
+            raise LoopdoseError("HTTP " + str(exc.code)) from None
+        except (URLError, TimeoutError, UnicodeError):
+            raise LoopdoseError("Transport error") from None
+        try:
+            if "text/event-stream" in content_type:
+                value = None
+                for event in raw.replace("\r\n", "\n").split("\n\n"):
+                    data = "\n".join(line[5:].lstrip() for line in event.splitlines()
+                                     if line.startswith("data:"))
+                    if data:
+                        candidate = json.loads(data)
+                        if candidate.get("id") == request_id:
+                            value = candidate
+                            break
+            else:
+                value = json.loads(raw)
+            if (not isinstance(value, dict) or value.get("jsonrpc") != "2.0"
+                    or value.get("id") != request_id or "error" in value or "result" not in value):
+                raise ValueError()
+            return value["result"]
+        except (ValueError, AttributeError, TypeError):
+            raise LoopdoseError("MCP request rejected or invalid") from None
+
+    def initialize(self):
+        return self._rpc("initialize", {"protocolVersion": "2025-03-26",
+                         "capabilities": {}, "clientInfo": {"name": "loopdose", "version": __version__}})
+
+    def list_tools(self):
+        return self._rpc("tools/list")
+
+    def _call(self, name, args, auth=False):
+        value = self._rpc("tools/call", {"name": name, "arguments": args}, auth)
+        try:
+            if value.get("isError") or value["content"][0]["type"] != "text":
+                raise ValueError()
+            return json.loads(value["content"][0]["text"])
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+            raise LoopdoseError("Tool rejected or invalid") from None
+
+    def search(self, query="", category="", access="", limit=20, offset=0):
+        if (not isinstance(query, str) or len(query) > 200
+                or not isinstance(category, str) or len(category) > 30
+                or not isinstance(access, str) or len(access) > 30
+                or type(limit) is not int or not 1 <= limit <= 100
+                or type(offset) is not int or not 0 <= offset <= 10000):
+            raise ValueError("Invalid search options")
+        return self._call("search_capabilities", {"query": query, "category": category,
+                          "access": access, "limit": limit, "offset": offset})
+
+    def compare(self, ids):
+        if (not isinstance(ids, (list, tuple)) or not 2 <= len(ids) <= 4
+                or any(not isinstance(x, str) or not x or len(x) > 100 for x in ids)
+                or len(set(ids)) != len(ids)):
+            raise ValueError("Choose 2–4 distinct IDs")
+        return self._call("compare_capabilities", {"ids": list(ids)})
+
+    def compare_outcomes(self, task="", comparison_id="", capability_ids=None, include_items=False):
+        """Measured comparisons published by Loopdose. Returns none rather than estimates."""
+        args = {}
+        if task:
+            args["task"] = str(task)[:300]
+        if comparison_id:
+            args["comparison_id"] = str(comparison_id)[:80]
+        if capability_ids:
+            args["capability_ids"] = [str(x)[:80] for x in capability_ids][:10]
+        if include_items:
+            args["include_items"] = True
+        return self._call("compare_outcomes", args)
+
+    def verify_remote(self, contract, items):
+        """Stateless check on the server. To keep data local use loopdose.verify_run instead."""
+        return self._call("verify_run", {"contract": contract, "items": items})
+
+    def request_quote(self, contract, expires_in_days=None):
+        if not self._token:
+            raise ValueError("request_quote needs identity_token")
+        args = {"contract": validate_contract(contract)}
+        if expires_in_days:
+            args["expires_in_days"] = expires_in_days
+        return self._call("request_quote", args, auth=True)
+
+    def submit_quote(self, request_id, price_per_accepted, currency, **extra):
+        if not self._token:
+            raise ValueError("submit_quote needs identity_token")
+        return self._call("submit_quote", {"request_id": request_id, "price_per_accepted": price_per_accepted,
+                                           "currency": currency, **extra}, auth=True)
+
+    def submit_receipt(self, receipt, consent=False):
+        """Private, consented self-report of a real run: only the minimized Outcome Receipt is sent."""
+        if not self._token:
+            raise ValueError("submit_receipt needs identity_token")
+        if consent is not True:
+            raise ValueError("submit_receipt needs consent=True")
+        if not isinstance(receipt, dict):
+            raise ValueError("Invalid receipt")
+        parts = urlsplit(self.endpoint)
+        req = Request(f"{parts.scheme}://{parts.netloc}/api/evidence", data=json.dumps({"consent": True, "receipt": receipt}).encode(),
+                      method="POST", headers={"Content-Type": "application/json", "Accept": "application/json",
+                                              "User-Agent": self.user_agent, "Authorization": "Bearer " + self._token})
+        try:
+            with self._opener.open(req, timeout=self.timeout) as r:
+                status, raw = getattr(r, "status", 202), r.read(1024 * 1024)
+        except HTTPError as e:
+            raise LoopdoseError(f"HTTP {e.code}") from None
+        except (URLError, OSError):
+            raise LoopdoseError("Network error") from None
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            raise LoopdoseError("Invalid response") from None
+        if status != 202:
+            raise LoopdoseError(f"HTTP {status}")
+        return body
+
+    def get_quotes(self, request_id):
+        if not isinstance(request_id, str) or not request_id or len(request_id) > 80:
+            raise ValueError("Invalid request id")
+        return self._call("get_quotes", {"request_id": request_id})

@@ -1,19 +1,36 @@
-# loopdose (JavaScript)
+# Loopdose JavaScript SDK
 
-Read-only client for the LoopDose AI capability pricing index. No API key, no dependencies. Node 18+ or any runtime with `fetch`.
-
-```
-npm install loopdose
-```
+Client for the Loopdose MCP endpoint plus a local verifier. Node 18+, no third-party runtime dependencies. No payments, no automatic retries, no provider execution. Do not send sensitive data to the remote calls.
 
 ```js
-import { LoopDose } from "loopdose";
+import {LoopdoseClient, verifyRun, costPerAccepted} from 'loopdose';
+const client = new LoopdoseClient();
 
-const ld = new LoopDose();
-console.log(await ld.search({ q: "OCR", category: "documents", limit: 5 }));
-console.log(await ld.get("mistral-ocr"));
-console.log(await ld.compare("mistral-ocr", "tesseract-ocr"));
+// Discover and compare documented capabilities
+const search = await client.search({category: 'documents', query: 'OCR', limit: 5});
+
+// Measured outcomes: units attempted and accepted under one rule
+const outcomes = await client.compareOutcomes({task: 'extract invoice fields'});
+
+// Verify your own run locally: nothing leaves your machine
+const contract = {
+  task: 'Extract invoice number and total', unit: 'invoice',
+  acceptance: {verifier: 'field_match', fields: [{name: 'invoice_number', type: 'id'}, {name: 'total', type: 'number'}]}
+};
+const report = verifyRun(contract, [{id: '1', output: {invoice_number: 'inv-1', total: '121,00'}, reference: {invoice_number: 'INV-1', total: 121}}]);
+console.log(report.accepted, costPerAccepted(0.40, report.accepted));
+
+// Request quotes priced per accepted result (needs an identity token from /api/register)
+const market = new LoopdoseClient({identityToken: process.env.LOOPDOSE_TOKEN});
+const {request_id} = await market.requestQuote({...contract, budget: {max_per_accepted: 0.02, currency: 'EUR'}});
+const quotes = await market.getQuotes(request_id); // after review
+
+// Optional: share a minimized Outcome Receipt of a real run, privately and with consent
+import {buildReceipt} from 'loopdose';
+const receipt = buildReceipt({contract, verification: report, capability: {id: 'tesseract-ocr', version: '5.3.4'}, mode: 'production_reported'});
+await market.submitReceipt(receipt, {consent: true}); // private review, never published automatically
 ```
 
-Set `LOOPDOSE_BASE_URL` or pass `{ baseUrl }` to use another endpoint.
-Records are source-linked; pricing fields can be unknown. The API documents attributes and does not rank providers.
+Requests and quotes are held for review before they are public. A quote is a provider offer, not a verified result: check a sample with `verifyRun` before buying. Loopdose holds no funds and takes no orders. Default endpoint: https://loopdose.com/mcp (HTTPS or local test endpoint only).
+
+MIT licensed.

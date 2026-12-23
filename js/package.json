@@ -1,21 +1,37 @@
 {
   "name": "loopdose",
-  "version": "0.1.0",
-  "description": "Read-only JavaScript client for the LoopDose AI capability pricing index.",
+  "version": "0.2.0",
+  "description": "Client and local verifier for Loopdose: capability index, measured outcomes, Task Contracts, Outcome Receipts and quotes",
   "type": "module",
-  "main": "./index.js",
+  "exports": "./index.js",
   "types": "./index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./index.d.ts",
-      "default": "./index.js"
-    }
+  "files": [
+    "LICENSE",
+    "README.md",
+    "contract.js",
+    "index.d.ts",
+    "index.js",
+    "receipt.js",
+    "verify.js"
+  ],
+  "engines": {
+    "node": ">=18"
   },
-  "files": ["index.js", "index.d.ts", "README.md"],
-  "engines": { "node": ">=18" },
-  "scripts": { "test": "node --test" },
-  "keywords": ["ai", "agents", "mcp", "pricing", "capabilities", "llm"],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/loopdose/loopdose.git", "directory": "js" },
-  "homepage": "https://nectar-community.netlify.app"
+  "homepage": "https://loopdose.com",
+  "keywords": [
+    "mcp",
+    "ai-agents",
+    "capability-index",
+    "pricing",
+    "discovery"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/loopdose/loopdose.git",
+    "directory": "js"
+  }
 }
