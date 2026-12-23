@@ -1,0 +1,55 @@
+name: Test and merge pull requests
+# Every PR from a branch of this repository to main is tested here and, if the
+# JS and Python tests pass, merged automatically.
+# Exceptions wait for Carlos: licence, workflows and package metadata files
+# (a version bump publishes to npm/PyPI). Forks and drafts are never merged.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  test-and-merge:
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: cd js && npm test
+      - run: cd python && PYTHONPATH=src python -m unittest discover -s tests
+      - name: Check for files that need Carlos
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate -q '.[].filename' > files.txt
+          if grep -E '^(LICENSE|\.github/workflows/|js/package(-lock)?\.json$|python/pyproject\.toml$)' files.txt > protected.txt; then
+            echo "protected=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Ask Carlos when protected files changed
+        if: steps.guard.outputs.protected == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Tests pass. Not merged automatically because it changes files that need Carlos: $(tr '\n' ' ' < protected.txt)"
+      - name: Merge
+        if: steps.guard.outputs.protected != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --delete-branch

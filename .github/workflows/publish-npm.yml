@@ -2,6 +2,9 @@ name: Publish JavaScript package to npm
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['js/**']
 
 jobs:
   publish:
@@ -23,5 +26,11 @@ jobs:
         run: npm install -g npm@latest
       - name: Test
         run: npm test
+      - name: Skip if this version is already on npm
+        id: check
+        run: |
+          v=$(node -p "require('./package.json').name+'@'+require('./package.json').version")
+          if npm view "$v" version >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; echo "$v already published"; fi
       - name: Publish (Trusted Publishing, no token)
+        if: steps.check.outputs.exists != 'true'
         run: npm publish --provenance --access public
