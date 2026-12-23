@@ -1,23 +1,22 @@
-# LoopDose
+# Loopdose
 
-Read-only clients for the LoopDose AI capability pricing index: find which external capabilities an agent can use, what they cost, and how they compare. No API key, no dependencies.
+Clients for Loopdose (https://loopdose.com): discover AI capabilities an agent can use, compare documented pricing and access, read measured outcome comparisons, and verify your own runs locally against a Task Contract. No API key for reading, no third-party dependencies.
 
-Python: `pip install loopdose` (https://pypi.org/project/loopdose/)
-
-JavaScript: `npm install loopdose` (https://www.npmjs.com/package/loopdose)
+- Python: `pip install loopdose` (https://pypi.org/project/loopdose/) — see `python/README.md`
+- JavaScript: `npm install loopdose` (https://www.npmjs.com/package/loopdose) — see `js/README.md`
 
 ```python
-from loopdose import LoopDose
-print(LoopDose().search("OCR", limit=5))
+from loopdose import Client
+print(Client().search(query="OCR", limit=5))
 ```
 
 ```js
-import { LoopDose } from "loopdose";
-console.log(await new LoopDose().search({ q: "OCR", limit: 5 }));
+import { LoopdoseClient } from "loopdose";
+console.log(await new LoopdoseClient().search({ query: "OCR", limit: 5 }));
 ```
 
-Records are source-linked and pricing fields can be unknown. The index documents attributes and does not rank providers.
+Version 0.2 talks to the MCP endpoint https://loopdose.com/mcp and adds the local verifier (`verifyRun` / `verify_run`), Outcome Receipts (`buildReceipt` / `build_receipt`) and optional, consented receipt submission. It replaces the 0.1 `LoopDose` class. `verify-vectors.json` holds the shared test vectors that keep the JavaScript and Python verifiers identical.
 
-MCP server and API: https://nectar-community.netlify.app (moving to loopdose.com).
+Records are source-linked and pricing fields can be unknown. The index documents attributes and does not rank providers.
 
 MIT licensed.

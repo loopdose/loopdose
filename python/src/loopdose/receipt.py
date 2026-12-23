@@ -1,0 +1,80 @@
+"""Outcome Receipt: a minimized, self-reported record of one run under a Task
+Contract. Counts and costs only: never documents, outputs, references or unit
+IDs. Not signed, not independently checked, not a payment. Same rules as the
+Loopdose server (receipt.mjs): money in integer micros, None means unknown, and
+the cost per accepted outcome only when every cost is known."""
+import hashlib
+import json
+import re
+import uuid
+from datetime import datetime, timezone
+
+from .verify import ContractError, validate_contract
+
+RECEIPT_VERSION = "loopdose.receipt/0.1"
+COST_KEYS = ("provider", "compute", "review", "correction", "other", "setup")
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]{0,79}$")
+
+
+def _micros(v):
+    return v is None or (isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 2**53 - 1)
+
+
+def _canonical(v):
+    if isinstance(v, list):
+        return "[" + ",".join(_canonical(x) for x in v) + "]"
+    if isinstance(v, dict):
+        return "{" + ",".join(json.dumps(k, ensure_ascii=False) + ":" + _canonical(v[k]) for k in sorted(v)) + "}"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return json.dumps(v, ensure_ascii=False)
+
+
+def contract_fingerprint(contract):
+    """sha256 of the validated contract with sorted keys and no spaces."""
+    return "sha256:" + hashlib.sha256(_canonical(validate_contract(contract)).encode("utf-8")).hexdigest()
+
+
+def build_receipt(contract, verification, capability, mode="synthetic_benchmark", currency="EUR",
+                  costs=None, retries=0, latency_ms=None, date=None):
+    """verification: the result of verify_run on the final attempt of every unit."""
+    c = validate_contract(contract)
+    v = verification or {}
+    att, acc = v.get("attempted"), v.get("accepted")
+    if not isinstance(att, int) or att < 1 or not isinstance(acc, int) or not 0 <= acc <= att:
+        raise ContractError("verification must come from verify_run")
+    if not isinstance(capability, dict) or not _SLUG.match(str(capability.get("id", ""))) \
+            or not isinstance(capability.get("version"), str) or not 0 < len(capability["version"]) <= 80:
+        raise ContractError("Invalid capability id or version")
+    if mode not in ("synthetic_benchmark", "production_reported"):
+        raise ContractError("Invalid evidence_mode")
+    if currency not in ("EUR", "USD"):
+        raise ContractError("Invalid currency")
+    if not isinstance(retries, int) or isinstance(retries, bool) or retries < 0:
+        raise ContractError("Invalid retries")
+    if not _micros(latency_ms):
+        raise ContractError("Invalid latency_ms")
+    costs = costs or {}
+    for k in costs:
+        if k not in COST_KEYS:
+            raise ContractError("Unknown cost: " + k)
+    comp = {k: costs.get(k) for k in COST_KEYS}
+    for k, val in comp.items():
+        if not _micros(val):
+            raise ContractError("Invalid cost: " + k)
+    full = sum(comp.values()) if all(x is not None for x in comp.values()) else None
+    minimum = c["acceptance"].get("min_acceptance_rate")
+    return {
+        "schema_version": RECEIPT_VERSION, "receipt_id": str(uuid.uuid4()),
+        "contract_fingerprint": contract_fingerprint(c),
+        "capability": {"id": capability["id"], "version": capability["version"]}, "unit": c["unit"],
+        "verifier": "field_match", "evidence_mode": mode, "provenance": "self_reported",
+        "independent_status": "not_established", "payment_status": "not_evaluated",
+        "date_utc": (date or datetime.now(timezone.utc)).strftime("%Y-%m-%d"),
+        "attempted": att, "retries": retries, "accepted": acc,
+        "acceptance_rate": round(acc / att, 4),
+        "meets_minimum": None if minimum is None else acc / att >= minimum,
+        "currency": currency, "cost_components_micros": comp, "full_cost_micros": full,
+        "cost_per_accepted_micros": None if full is None or acc == 0 else full // acc,
+        "latency_ms": latency_ms,
+    }

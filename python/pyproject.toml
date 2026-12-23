@@ -1,25 +1,20 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "loopdose"
-version = "0.1.0"
-description = "Read-only Python client for the LoopDose AI capability pricing index."
+version = "0.2.0"
+description = "Client and local verifier for Loopdose: capability index, measured outcomes, Task Contracts and quotes"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
-authors = [{ name = "LoopDose" }]
-keywords = ["ai", "agents", "mcp", "pricing", "capabilities", "llm"]
-classifiers = [
-    "Development Status :: 3 - Alpha",
-    "Programming Language :: Python :: 3",
-    "Intended Audience :: Developers",
-]
+authors = [{ name = "Loopdose" }]
 dependencies = []
+keywords = ["mcp", "ai-agents", "capability-index", "pricing"]
 
 [project.urls]
-Homepage = "https://nectar-community.netlify.app"
+Homepage = "https://loopdose.com"
 Repository = "https://github.com/loopdose/loopdose"
 
 [tool.setuptools.packages.find]
