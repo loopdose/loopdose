@@ -89,6 +89,12 @@ print(t.report())   # calls, errors, accepted, rejected, spend, spend on rejecte
 print(t.report(snapshot=choose_tool_snapshot)["alternative"])   # a cheaper measured option, only from a snapshot you have
 ```
 
+**Implicit signals.** When the same input goes to the same provider again (a retry), or to another
+provider traced with the same `loopdose.TraceSession()` (a switch), the earlier call is recorded as rejected
+and marked `inferred`. `t.corrected(call)` records that a person had to fix the result. An inferred verdict
+never replaces one you gave. Turn the detector off with `infer=False`. The input fingerprint used for this
+stays in memory and is never written to records, reports, receipts or spans.
+
 An error always counts as a rejected result. Cost per accepted is given only when every cost is known
 and every call has a verdict. Each call gets one verdict. `t.receipt(version=...)` builds an Outcome
 Receipt from the judged calls, and sharing it with Loopdose is a separate step you take yourself.

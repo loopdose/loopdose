@@ -183,3 +183,43 @@ class OtelTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DetectorTest(unittest.TestCase):
+    def test_retry_same_input_is_inferred_rejection(self):
+        t = trace(Client(), "mistral", contract=C)
+        t.client.ocr.process("doc-a")
+        t.client.ocr.process("doc-b")
+        t.client.ocr.process("doc-a")  # retry: the first result was not good enough
+        r = t.records()
+        self.assertEqual((r[0]["accepted"], r[0]["acceptance"]), (False, "inferred"))
+        self.assertEqual((r[1]["accepted"], r[2]["accepted"]), (None, None))
+
+    def test_switch_provider_with_shared_session(self):
+        s = loopdose.TraceSession()
+        a = trace(Client(), "mistral", session=s)
+        b = trace(Client(), "azure", session=s)
+        a.client.ocr.process("doc-a")
+        b.client.ocr.process("doc-a")  # same document sent elsewhere
+        self.assertEqual((a.last["accepted"], a.last["acceptance"]), (False, "inferred"))
+        self.assertIsNone(b.last["accepted"])
+
+    def test_never_overrides_a_verdict_and_can_be_off(self):
+        t = trace(Client(), "mistral", contract=C)
+        t.client.ocr.process("doc-a")
+        t.mark(1, True)
+        t.client.ocr.process("doc-a")
+        self.assertEqual((t.records()[0]["accepted"], t.records()[0]["acceptance"]), (True, "explicit"))
+        off = trace(Client(), "mistral", infer=False)
+        off.client.ocr.process("x")
+        off.client.ocr.process("x")
+        self.assertIsNone(off.records()[0]["accepted"])
+
+    def test_correction_and_no_input_leak(self):
+        t = trace(Client(), "mistral")
+        t.client.ocr.process("secret-doc")
+        t.corrected(t.last)
+        self.assertEqual(t.last["acceptance"], "inferred")
+        self.assertNotIn("secret", str(t.records()) + str(t.report()))
+        for r in t.records():
+            self.assertFalse(any(len(str(v)) == 64 for v in r.values()))  # no input hash in records
