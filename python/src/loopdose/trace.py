@@ -16,6 +16,7 @@ pipeline, and each verdict a `gen_ai.evaluation.result` event (see
 docs/otel-receipt.md). Sharing a receipt with Loopdose stays a separate,
 explicit step (Client.submit_outcome_receipt).
 """
+import hashlib
 import inspect
 import time
 
@@ -30,6 +31,32 @@ _PLAIN = (str, bytes, int, float, bool, type(None), tuple, list, dict, set)
 def evaluation_name(contract):
     """Name of the evaluation for one Task Contract: stable, content-free."""
     return "loopdose.contract." + contract_fingerprint(contract)[7:19]
+
+
+def _input_key(args, kwargs):
+    """Local-only fingerprint of the call inputs, to notice the same input again.
+    Never stored in records, reports, receipts or spans."""
+    h = hashlib.sha256()
+    try:
+        for a in list(args) + [kwargs[k] for k in sorted(kwargs)]:
+            h.update(a if isinstance(a, (bytes, bytearray)) else repr(a).encode("utf-8", "replace"))
+            h.update(b"\x00")
+    except Exception:
+        return None
+    return h.hexdigest()
+
+
+class TraceSession:
+    """Share one session between tracers of different providers to notice a switch:
+    the same input sent to another provider means the first result was not used."""
+
+    def __init__(self):
+        self._seen = {}  # input key -> (tracer, record)
+
+    def _saw(self, tracer, rec, key):
+        prev = self._seen.get(key)
+        self._seen[key] = (tracer, rec)
+        return prev
 
 
 def _micros(x):
@@ -66,7 +93,8 @@ class _Node:
 
 class Tracer:
     def __init__(self, client, provider, contract=None, capability=None, cost_per_call=None, cost=None,
-                 currency="EUR", methods=None, judge=None, tracer=None, otel=False):
+                 currency="EUR", methods=None, judge=None, tracer=None, otel=False, session=None,
+                 infer=True):
         if not isinstance(provider, str) or not 0 < len(provider) <= 80:
             raise ContractError("provider is required, e.g. 'mistral'")
         if currency not in ("EUR", "USD"):
@@ -87,6 +115,10 @@ class Tracer:
             except ImportError as e:
                 raise ContractError("otel=True needs: pip install opentelemetry-api") from e
             self._otel = ot.get_tracer("loopdose")
+        if session is not None and not isinstance(session, TraceSession):
+            raise ContractError("session must be a loopdose.TraceSession")
+        self.session, self.infer = session, bool(infer)
+        self._own = TraceSession()
         self.calls = []
         self.client = _Node(client, self, "")
 
@@ -104,6 +136,8 @@ class Tracer:
         span = self._otel.start_span(path, attributes={"gen_ai.provider.name": self.provider,
                                                        "loopdose.method": path}) if self._otel else None
         rec["_span"] = span
+        if self.infer:
+            self._notice(rec, _input_key(args, kwargs))
         t0 = time.monotonic()
         try:
             res = fn(*args, **kwargs)
@@ -151,6 +185,23 @@ class Tracer:
                 span.add_event(EVAL_EVENT, self._eval_attrs(rec))
             span.end()
             rec["_span_done"] = True
+
+    def _notice(self, rec, key):
+        # Implicit signals, always marked inferred, only for calls with no verdict yet:
+        # the same input again (retry) or sent to another provider (switch).
+        if key is None:
+            return
+        prev = self._own._saw(self, rec, key)
+        if self.session is not None:
+            other = self.session._saw(self, rec, key)
+            if other is not None and other[0] is not self:
+                prev = other
+        if prev is not None and prev[1]["accepted"] is None and prev[1]["ok"]:
+            prev[0].mark(prev[1], False, inferred=True)
+
+    def corrected(self, call):
+        """A person had to correct this result: recorded as an inferred rejection."""
+        return self.mark(call, False, inferred=True)
 
     # -- verdicts --------------------------------------------------------------
     def mark(self, call, accepted, inferred=False):
