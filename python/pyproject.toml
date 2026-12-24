@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "loopdose"
-version = "0.3.0"
+version = "0.4.0"
 description = "Client and local verifier for Loopdose: measure providers on your own sample with your own keys, Task Contracts, receipts and quotes"
 readme = "README.md"
 requires-python = ">=3.9"
