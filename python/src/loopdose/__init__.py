@@ -10,10 +10,11 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 
 from .receipt import RECEIPT_VERSION, build_receipt, contract_fingerprint  # noqa: F401
+from .measure import MAX_DOCUMENTS, Runner, measure_sample  # noqa: F401
 from .verify import (CONTRACT_VERSION, ContractError, cost_per_accepted, norm_date, norm_id,  # noqa: F401
                      norm_number, norm_text, validate_contract, verify_run)
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 DEFAULT_ENDPOINT = "https://loopdose.com/mcp"
 
 
@@ -28,7 +29,7 @@ class _NoRedirect(HTTPRedirectHandler):
 
 class Client:
     def __init__(self, endpoint=DEFAULT_ENDPOINT, timeout=10,
-                 user_agent="Loopdose-MCP-SDK/0.2.0", opener=None, identity_token=None):
+                 user_agent="Loopdose-MCP-SDK/0.3.0", opener=None, identity_token=None):
         url = urlsplit(endpoint)
         if (not url.hostname or url.username or url.password or url.query or url.fragment
                 or not (url.scheme == "https" or (url.scheme == "http" and
