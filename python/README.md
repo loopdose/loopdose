@@ -70,7 +70,7 @@ The built-in provider runners are experimental: written against each provider's 
 and tested with recorded response shapes, not yet against live accounts. Set `field_map` if your fields
 differ from invoice number, date and total. Check each provider's terms before publishing results.
 
-## Trace the calls you already make (unreleased)
+## Trace the calls you already make (new in 0.4.0)
 
 `trace` wraps the provider client you already use. Each call records its method, latency, error class, cost
 and a verdict under your contract. It never records arguments, documents, outputs or error messages. The
