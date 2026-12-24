@@ -97,3 +97,7 @@ Receipt from the judged calls, and sharing it with Loopdose is a separate step y
 call becomes a span in your own pipeline, and each verdict becomes a standard `gen_ai.evaluation.result`
 event, which tools such as Langfuse, Braintrust, CloudWatch or Dash0 can read. See
 [docs/otel-receipt.md](../docs/otel-receipt.md) for the exact format. Nothing is sent to Loopdose.
+
+**Code scorer.** `loopdose.scorer.contract_scorer(contract)` turns the same rule into a scorer that evaluation
+tools can run: 1 when every field matches, otherwise 0, with the wrong fields listed. It takes `output` and
+`expected` (Braintrust) or `expected_output` (Langfuse experiments: wrap the result in `langfuse.Evaluation`).
