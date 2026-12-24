@@ -69,3 +69,31 @@ Optionally share only the counts and costs with `Client().submit_outcome_receipt
 The built-in provider runners are experimental: written against each provider's public API documentation
 and tested with recorded response shapes, not yet against live accounts. Set `field_map` if your fields
 differ from invoice number, date and total. Check each provider's terms before publishing results.
+
+## Trace the calls you already make (unreleased)
+
+`trace` wraps the provider client you already use. Each call records its method, latency, error class, cost
+and a verdict under your contract. It never records arguments, documents, outputs or error messages. The
+report stays local, and it is useful from the first call.
+
+```python
+import loopdose
+
+t = loopdose.trace(mistral_client, provider="mistral", contract=contract, capability="mistral-ocr",
+                   cost_per_call=0.003, methods=["ocr.process"])   # only these methods are recorded
+res = t.client.ocr.process(model="mistral-ocr-latest", document=doc)   # same client, same call
+t.verify(t.last, output=my_fields(res), reference=known_values)       # field_match under your rule
+# or t.mark(t.last, accepted=True) when you know the result was used, or judge=fn(result) at trace time
+
+print(t.report())   # calls, errors, accepted, rejected, spend, spend on rejected, cost per accepted
+print(t.report(snapshot=choose_tool_snapshot)["alternative"])   # a cheaper measured option, only from a snapshot you have
+```
+
+An error always counts as a rejected result. Cost per accepted is given only when every cost is known
+and every call has a verdict. Each call gets one verdict. `t.receipt(version=...)` builds an Outcome
+Receipt from the judged calls, and sharing it with Loopdose is a separate step you take yourself.
+
+**OpenTelemetry.** Pass your tracer (`tracer=...`) or `otel=True` with `opentelemetry-api` installed. Each
+call becomes a span in your own pipeline, and each verdict becomes a standard `gen_ai.evaluation.result`
+event, which tools such as Langfuse, Braintrust, CloudWatch or Dash0 can read. See
+[docs/otel-receipt.md](../docs/otel-receipt.md) for the exact format. Nothing is sent to Loopdose.
