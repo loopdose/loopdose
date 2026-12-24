@@ -35,7 +35,7 @@ count each score against the customer's quota. A call that raised is always `fai
 
 Braintrust documents that it maps this event to `scores.<name>` when the value is between 0 and 1. The
 cost is in `loopdose.*` attributes because the convention has no cost attribute. Langfuse, Braintrust,
-CloudWatch and Dash0 have not yet been tested against live accounts (Loopdose tasks L98, L120 and L131).
+CloudWatch and Dash0 have not yet been tested against live accounts.
 
 ## What is never emitted
 
