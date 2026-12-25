@@ -37,7 +37,7 @@ def _mime(data):
 
 
 # --- Mistral OCR with document annotation (structured fields in one call) ---
-def mistral_ocr(api_key, cost_per_call, field_map=None, currency="EUR", model="mistral-ocr-latest", opener=urlopen):
+def mistral_ocr(api_key, cost_per_call, field_map=None, currency="USD", model="mistral-ocr-latest", opener=urlopen):
     fmap = field_map or {"invoice_number": "invoice_number", "date": "date", "total": "total"}
     schema = {"type": "object", "properties": {v: {"type": "string"} for v in fmap.values()}, "required": list(fmap.values())}
 
@@ -58,7 +58,7 @@ def mistral_ocr(api_key, cost_per_call, field_map=None, currency="EUR", model="m
 
 
 # --- Azure AI Document Intelligence, prebuilt-invoice ---
-def azure_invoice(endpoint, api_key, cost_per_call, field_map=None, currency="EUR", api_version="2024-11-30",
+def azure_invoice(endpoint, api_key, cost_per_call, field_map=None, currency="USD", api_version="2024-11-30",
                   opener=urlopen, poll_seconds=1.0, max_polls=60):
     fmap = field_map or {"invoice_number": "InvoiceId", "date": "InvoiceDate", "total": "InvoiceTotal"}
     base = endpoint.rstrip("/")

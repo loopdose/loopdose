@@ -22,7 +22,7 @@ class Runner:
     the price you actually pay; Loopdose never fills it in for you.
     """
 
-    def __init__(self, name, run, cost_per_call=None, currency="EUR", capability_id=None, version="custom"):
+    def __init__(self, name, run, cost_per_call=None, currency="USD", capability_id=None, version="custom"):
         if not callable(run):
             raise ContractError("run must be callable")
         if cost_per_call is not None and (not isinstance(cost_per_call, (int, float)) or cost_per_call < 0):

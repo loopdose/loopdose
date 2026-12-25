@@ -102,7 +102,7 @@ class TraceTest(unittest.TestCase):
             t.mark(t.last, False)  # one verdict per call
 
     def test_alternative_only_from_snapshot(self):
-        t = trace(Client(), "mistral", contract=C, cost_per_call=0.01, capability="mistral-ocr")
+        t = trace(Client(), "mistral", contract=C, cost_per_call=0.01, currency="EUR", capability="mistral-ocr")
         t.client.ocr.process("doc")
         t.mark(1, True)
         snap = {"as_of": "2026-12-24", "options": [
@@ -152,6 +152,14 @@ class OtelTest(unittest.TestCase):
         self.assertEqual((a["gen_ai.evaluation.name"], a["gen_ai.evaluation.score.value"], a["gen_ai.evaluation.score.label"]),
                          (evaluation_name(C), 1.0, "pass"))
         self.assertTrue(a["loopdose.contract_fingerprint"].startswith("sha256:"))
+        self.assertEqual((s.attrs["loopdose.currency"], s.attrs["gen_ai.usage.cost"]), ("USD", 0.001))
+
+    def test_no_dollar_cost_for_euros(self):
+        ft = FakeTracer()
+        t = trace(Client(), "mistral", contract=C, cost_per_call=0.001, currency="EUR", tracer=ft)
+        t.client.ocr.process("doc")
+        self.assertEqual(ft.spans[0].attrs["loopdose.currency"], "EUR")
+        self.assertNotIn("gen_ai.usage.cost", ft.spans[0].attrs)
 
     def test_late_verdict_goes_to_child_span(self):
         ft = FakeTracer()
