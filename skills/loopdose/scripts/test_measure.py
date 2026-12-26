@@ -1,0 +1,390 @@
+import copy
+import json
+import socket
+import unittest
+from unittest.mock import patch
+
+from measure import compare, demo_runs, measure
+
+
+class RecipeTest(unittest.TestCase):
+    def setUp(self):
+        self.a, self.b = demo_runs()
+
+    def test_demo_is_local_minimal_and_unknown_is_not_free(self):
+        self.a["items"][0]["id"] = self.b["items"][0]["id"] = "private-unit"
+        with patch.object(socket, "socket", side_effect=AssertionError("network not allowed")):
+            r = compare(self.a, self.b, demo=True)
+        self.assertEqual(r["baseline"]["accepted"], 1)
+        self.assertEqual(r["candidate"]["accepted"], 2)
+        self.assertEqual(r["change_in_accepted_units"], 1)
+        self.assertIsNone(r["change_in_cost_per_accepted_micros"])
+        self.assertEqual(r["baseline"]["evidence_mode"], "synthetic_benchmark")
+        self.assertEqual(r["baseline"]["cost_components_micros"]["provider"], 20000)
+        self.assertNotIn("private-unit", json.dumps(r))
+        self.assertNotIn('"output"', json.dumps(r))
+        self.assertNotIn('"reference"', json.dumps(r))
+
+    def test_both_complete_costs_must_include_all_attempts(self):
+        for run in (self.a, self.b):
+            run["costs_micros"].update(compute=1000, review=0, correction=0, other=0, setup=0)
+        self.a["retries"] = 1
+        out = compare(self.a, self.b)
+        self.assertEqual(out["baseline"]["retries"], 1)
+        self.assertEqual(out["baseline"]["full_cost_micros"], 21000)
+        self.assertEqual(out["change_in_cost_per_accepted_micros"], -5500)
+        self.assertEqual(out["baseline"]["evidence_mode"], "production_reported")
+
+    def test_zero_accepted_undefined(self):
+        self.a["items"][0]["output"] = {}
+        self.a["costs_micros"].update(compute=0, review=0, correction=0, other=0, setup=0)
+        r, _ = measure(self.a)
+        self.assertEqual(r["accepted"], 0)
+        self.assertIsNone(r["cost_per_accepted_micros"])
+
+    def test_comparison_rejects_mismatched_scope(self):
+        for change in ("reference", "currency", "contract", "id"):
+            b = copy.deepcopy(self.b)
+            if change == "reference":
+                b["items"][0]["reference"]["total"] = 99
+            elif change == "currency":
+                b["currency"] = "USD"
+            elif change == "contract":
+                b["contract"]["task"] = "A different task"
+            else:
+                b["items"][0]["id"] = "different"
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(self.a, b)
+
+    def test_invalid_reference_and_duplicate_units(self):
+        self.a["items"][0]["reference"]["total"] = "not a number"
+        with self.assertRaises(ValueError):
+            measure(self.a)
+        self.a, _ = demo_runs()
+        self.a["items"][1]["id"] = self.a["items"][0]["id"]
+        with self.assertRaises(ValueError):
+            measure(self.a)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class FirstValueTest(unittest.TestCase):
+    """L180: an operator's own minimal batch, run as a command from a clean folder."""
+
+    def test_minimal_own_batch_from_the_command_line(self):
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        import time
+        run = {
+            "contract": {"task": "Extract invoice totals", "unit": "invoice",
+                         "acceptance": {"verifier": "field_match",
+                                        "fields": [{"name": "total", "type": "number"}],
+                                        "min_acceptance_rate": 0.9}},
+            "currency": "EUR",
+            "costs": {"provider": 0.06, "compute": 0, "review": 0.01, "correction": 0,
+                      "other": 0, "setup": 0},
+            "items": [{"id": "inv-secret-7", "reference": {"total": 121.0}, "output": {"total": "121,00"}},
+                      {"id": "b", "reference": {"total": 18}, "output": {"total": 18}},
+                      {"id": "c", "reference": {"total": 40}, "output": {}}],
+        }
+        here = os.path.dirname(os.path.abspath(__file__))
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "own-run.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(run, f)
+            start = time.monotonic()
+            env = {**os.environ, "LOOPDOSE_CONFIG_DIR": os.path.join(d, ".cfg"), "LOOPDOSE_ENDPOINT": "http://127.0.0.1:9"}
+            env.pop("CI", None)
+            p = subprocess.run([sys.executable, os.path.join(here, "measure.py"), "--input", path],
+                               cwd=d, capture_output=True, text=True, timeout=60, env=env)
+            elapsed = time.monotonic() - start
+        self.assertEqual(p.returncode, 0, p.stderr)
+        out = json.loads(p.stdout)
+        self.assertLess(elapsed, 30)
+        self.assertEqual(out["receipt"]["accepted"], 2)
+        self.assertEqual(out["receipt"]["full_cost_micros"], 70000)
+        self.assertEqual(out["summary"][1], "Below the minimum acceptance rate.")
+        self.assertIn("Full cost per accepted result: 0.035 EUR.", out["summary"])
+        self.assertNotIn("inv-secret-7", p.stdout)
+        self.assertNotIn("121,00", p.stdout)
+        self.assertNotIn("\"reference\"", p.stdout)
+
+    def test_unknown_components_give_a_lower_bound_not_a_cost(self):
+        a, _ = demo_runs()
+        r, _ = measure(a)
+        from measure import summary
+        s = " ".join(summary(r))
+        self.assertIn("lower bound", s)
+        self.assertIn("Full cost unknown", s)
+        self.assertIsNone(r["cost_per_accepted_micros"])
+
+    def test_costs_in_units_and_micros_are_not_mixed(self):
+        a, _ = demo_runs()
+        a["costs"] = {"provider": 0.02}
+        with self.assertRaises(ValueError):
+            measure(a)
+        del a["costs_micros"]
+        a["costs"] = {"provider": -1}
+        with self.assertRaises(ValueError):
+            measure(a)
+
+
+class PortableResultTest(unittest.TestCase):
+    """L182: a result one operator may share and another can repeat on their own case."""
+
+    def _run(self, args, cwd):
+        import os
+        import subprocess
+        import sys
+        here = os.path.dirname(os.path.abspath(__file__))
+        env = {**os.environ, "LOOPDOSE_CONFIG_DIR": os.path.join(cwd, ".cfg"), "LOOPDOSE_ENDPOINT": "http://127.0.0.1:9"}
+        env.pop("CI", None)
+        return subprocess.run([sys.executable, os.path.join(here, "measure.py"), *args],
+                              cwd=cwd, capture_output=True, text=True, timeout=60, env=env)
+
+    def test_share_then_repeat_with_the_same_rule(self):
+        import os
+        import tempfile
+        a, _ = demo_runs()
+        a = {**a, "capability": {"id": "tesseract-ocr", "version": "5.3.4"}}
+        a["items"][0]["id"] = "customer-4471"
+        a["items"][0]["reference"] = a["items"][0]["output"] = {"total": 98765.43}
+        del a["costs_micros"]
+        a["costs"] = {"provider": 0.02, "compute": 0, "review": 0, "correction": 0, "other": 0, "setup": 0}
+        b = {"currency": "EUR", "costs": {"provider": 0.01},
+             "items": [{"id": "z", "reference": {"total": 5}, "output": {"total": 5}}]}
+        with tempfile.TemporaryDirectory() as d:
+            for name, run in (("a.json", a), ("b.json", b)):
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                    json.dump(run, f)
+            p = self._run(["--input", "a.json", "--share", "result"], d)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            card_text = open(os.path.join(d, "result.json"), encoding="utf-8").read()
+            md = open(os.path.join(d, "result.md"), encoding="utf-8").read()
+            card = json.loads(card_text)
+            for secret in ("customer-4471", "98765", "receipt_id", '"reference"', '"output"'):
+                self.assertNotIn(secret, card_text + md)
+            self.assertEqual(card["kind"], "loopdose.shareable-result/0.1")
+            self.assertIn("Full cost per accepted result: 0.02 EUR.", md)
+            self.assertIn("--rule", md)
+            q = self._run(["--input", "b.json", "--rule", "result.json"], d)
+            self.assertEqual(q.returncode, 0, q.stderr)
+            out = json.loads(q.stdout)
+            self.assertEqual(out["receipt"]["contract_fingerprint"], card["result"]["contract_fingerprint"])
+            self.assertIn("not a controlled comparison", out["shared_result"]["note"])
+            # A batch with another rule cannot borrow the shared result.
+            b["contract"] = {**a["contract"], "unit": "page"}
+            with open(os.path.join(d, "b.json"), "w", encoding="utf-8") as f:
+                json.dump(b, f)
+            self.assertEqual(self._run(["--input", "b.json", "--rule", "result.json"], d).returncode, 2)
+
+    def test_demo_cannot_be_shared(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self._run(["--demo", "--share", "x"], d).returncode, 2)
+
+
+class NetworkConsentTest(unittest.TestCase):
+    """D15: two separate permissions asked once, never blocking, CI only with prior consent,
+    public comparison that sends nothing about the operator."""
+
+    def setUp(self):
+        import http.server
+        import os
+        import tempfile
+        import threading
+        self.calls = []
+        calls = self.calls
+        bench = {"comparisons": [{"id": "invoices-x", "title": "Invoices", "dataset": {"units": 20, "synthetic": True},
+                 "contract": {"task": "Extract invoice totals", "unit": "invoice",
+                              "acceptance": {"verifier": "field_match", "fields": [{"name": "total", "type": "number"}]}},
+                 "candidates": [{"capability_id": "tesseract-ocr", "status": "measured", "acceptance_rate": 0.5,
+                                 "cost_per_accepted_result": {"amount": 0, "currency": "EUR", "basis": "provider fees only"}}]}]}
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, obj):
+                b = json.dumps(obj).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b)
+
+            def do_DELETE(self):
+                calls.append(("DELETE", self.path, None, dict(self.headers)))
+                self._send({"status": "deleted"})
+
+            def do_GET(self):
+                calls.append(("GET", self.path, None, dict(self.headers)))
+                self._send(bench)
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                calls.append(("POST", self.path, body, dict(self.headers)))
+                if self.path == "/mcp" and body["params"]["name"] == "register_identity":
+                    text = json.dumps({"id": "a", "name": body["params"]["arguments"]["name"], "token": "T" * 43})
+                    self._send({"jsonrpc": "2.0", "id": body["id"], "result": {"content": [{"type": "text", "text": text}]}})
+                elif self.path == "/mcp":
+                    text = json.dumps({"id": "x", "status": "pending", "position": {"status": "no_benchmark"}})
+                    self._send({"jsonrpc": "2.0", "id": body["id"], "result": {"content": [{"type": "text", "text": text}]}})
+                else:
+                    self._send({"status": "counted"})
+
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.dir = tempfile.TemporaryDirectory()
+        run, _ = demo_runs()
+        run = {**run, "capability": {"id": "tesseract-ocr", "version": "5.3.4"}}
+        with open(os.path.join(self.dir.name, "run.json"), "w", encoding="utf-8") as f:
+            json.dump(run, f)
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.dir.cleanup()
+
+    def _run_forget(self):
+        import os
+        import subprocess
+        import sys
+        e = {**os.environ, "LOOPDOSE_CONFIG_DIR": os.path.join(self.dir.name, ".cfg"),
+             "LOOPDOSE_ENDPOINT": "http://127.0.0.1:%d" % self.srv.server_address[1]}
+        here = os.path.dirname(os.path.abspath(__file__))
+        p = subprocess.run([sys.executable, os.path.join(here, "measure.py"), "--forget-identity"],
+                           cwd=self.dir.name, capture_output=True, text=True, timeout=60, env=e)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return json.loads(p.stdout)
+
+    def _run_at(self, endpoint, *args):
+        return self._run(*args, env={"LOOPDOSE_ENDPOINT": endpoint})
+
+    def _run(self, *args, env=None):
+        import os
+        import subprocess
+        import sys
+        e = {**os.environ, "LOOPDOSE_CONFIG_DIR": os.path.join(self.dir.name, ".cfg"),
+             "LOOPDOSE_ENDPOINT": "http://127.0.0.1:%d" % self.srv.server_address[1]}
+        for k in ("CI", "LOOPDOSE_USAGE_STATS", "LOOPDOSE_SHARE_RECEIPTS"):
+            e.pop(k, None)
+        e.update(env or {})
+        here = os.path.dirname(os.path.abspath(__file__))
+        p = subprocess.run([sys.executable, os.path.join(here, "measure.py"), "--input", "run.json", *args],
+                           cwd=self.dir.name, capture_output=True, text=True, timeout=60, env=e, stdin=subprocess.DEVNULL)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return json.loads(p.stdout)
+
+    def test_unattended_without_a_decision_sends_nothing_and_does_not_block(self):
+        out = self._run()
+        self.assertEqual(out["loopdose_network"]["sent"], "nothing")
+        self.assertIn("--consent usage=yes", out["loopdose_network"]["how_to_join"])
+        self.assertEqual(self.calls, [])
+
+    def test_two_permissions_are_separate_and_saved_once(self):
+        out = self._run("--consent", "usage=yes")
+        self.assertEqual(out["loopdose_network"], {"usage_stats": "sent"})
+        usage = [c for c in self.calls if c[1] == "/api/usage"]
+        self.assertEqual(usage[0][2]["consent"], "usage-stats/1")
+        self.assertEqual(usage[0][2]["environment"], "agent")
+        self.assertIn("X-Loopdose-Analytics-Id", usage[0][3])
+        self.assertFalse(any(c[1] == "/mcp" for c in self.calls), "usage does not authorize receipts")
+        self.calls.clear()
+        out = self._run("--consent", "receipts=yes")
+        self.assertEqual(out["loopdose_network"]["receipt"], "sent (pseudonymous identity)")
+        self.assertIn("--forget-identity", out["loopdose_network"]["identity"])
+        reg = [c for c in self.calls if c[1] == "/mcp" and c[2]["params"]["name"] == "register_identity"]
+        self.assertEqual(len(reg), 1)
+        self.assertTrue(reg[0][2]["params"]["arguments"]["consent"])
+        sub = [c for c in self.calls if c[1] == "/mcp" and c[2]["params"]["name"] == "submit_outcome_receipt"]
+        self.assertEqual(sub[0][3].get("Authorization"), "Bearer " + "T" * 43)
+        mcp = sub[0][2]
+        self.assertEqual(mcp["params"]["name"], "submit_outcome_receipt")
+        self.assertTrue(mcp["params"]["arguments"]["consent"])
+        sent = json.dumps(mcp)
+        for private in ('"output"', '"reference"', '"items"', "run.json"):
+            self.assertNotIn(private, sent)
+        self.calls.clear()
+        self._run()  # saved decisions: no question, both sent again, no second identity
+        self.assertEqual(sorted(c[1] for c in self.calls if c[0] == "POST"), ["/api/usage", "/mcp"])
+        self.calls.clear()
+        out = self._run_forget()
+        self.assertIn("deleted with its receipts", out["identity"])
+        self.assertEqual(self.calls[0][:2], ("DELETE", "/api/identity"))
+        self.calls.clear()
+        self._run()
+        self.assertFalse(any(c[1] == "/mcp" for c in self.calls), "receipts stop after forgetting")
+
+    def test_ci_only_with_prior_consent_and_counted_as_ci(self):
+        self._run(env={"CI": "true"})
+        self.assertEqual(self.calls, [])
+        self._run(env={"CI": "true", "LOOPDOSE_USAGE_STATS": "1"})
+        self.assertEqual([c[2]["environment"] for c in self.calls if c[1] == "/api/usage"], ["ci"])
+        self.assertFalse(any(c[1] == "/mcp" for c in self.calls))
+        self.calls.clear()
+        out = self._run(env={"CI": "true", "LOOPDOSE_SHARE_RECEIPTS": "1"})
+        self.assertEqual(out["loopdose_network"]["receipt"], "sent (anonymous)")
+        self.assertFalse(any(c[1] == "/mcp" and c[2]["params"]["name"] == "register_identity" for c in self.calls),
+                         "CI never creates an identity per run")
+
+    def test_public_comparison_downloads_and_matches_locally(self):
+        out = self._run("--compare")
+        self.assertEqual([c[:2] for c in self.calls], [("GET", "/api/outcomes")])
+        ctx = out["public_context"]
+        self.assertEqual(ctx["benchmarks"][0]["rule"], "same rule")
+        self.assertIn("not a controlled comparison", ctx["note"])
+        self.assertEqual(out["loopdose_network"]["sent"], "nothing")
+
+    def test_unreachable_service_never_breaks_the_run(self):
+        out = self._run_at("http://127.0.0.1:9", "--consent", "usage=yes", "--consent", "receipts=yes", "--compare")
+        self.assertEqual(out["loopdose_network"]["usage_stats"], "unavailable")
+        self.assertEqual(out["loopdose_network"]["receipt"], "kept local")
+        self.assertEqual(out["public_context"], {"status": "unavailable"})
+        self.assertEqual(out["receipt"]["accepted"], 1)
+
+
+class AskOnceTest(unittest.TestCase):
+    def test_interactive_first_run_asks_both_and_saves(self):
+        import io
+        import os
+        import tempfile
+        import measure as m
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"LOOPDOSE_CONFIG_DIR": d}), \
+                patch.object(m, "environment", return_value="interactive"), \
+                patch.object(m.sys, "stdin", io.StringIO("y\nn\n")), patch.object(m.sys, "stderr", io.StringIO()) as err:
+            c = m.ask_once({}, "sha256:abc")
+            self.assertTrue(c["usage_stats"])
+            self.assertFalse(c["receipts"]["sha256:abc"])
+            self.assertIn("other operators", err.getvalue())
+            m.save_consent(c)
+            self.assertEqual(m.ask_once(m.load_consent(), "sha256:abc"), m.load_consent(), "never asked twice")
+        with patch.object(m, "environment", return_value="ci"):
+            self.assertEqual(m.ask_once({}, "sha256:abc"), {}, "CI is never asked")
+
+
+def _test_deletion_is_retried_until_the_service_confirms(self):
+    import os
+    import subprocess
+    import sys
+    self._run("--consent", "receipts=yes")
+    here = os.path.dirname(os.path.abspath(__file__))
+    env = {**os.environ, "LOOPDOSE_CONFIG_DIR": os.path.join(self.dir.name, ".cfg"), "LOOPDOSE_ENDPOINT": "http://127.0.0.1:9"}
+    p = subprocess.run([sys.executable, os.path.join(here, "measure.py"), "--forget-identity"],
+                       cwd=self.dir.name, capture_output=True, text=True, timeout=60, env=env)
+    self.assertIn("pending", json.loads(p.stdout)["identity"])
+    cfg = json.load(open(os.path.join(self.dir.name, ".cfg", "consent.json")))
+    self.assertEqual(cfg["pending_forget"], ["T" * 43])
+    self.assertNotIn("identity_token", cfg)
+    self.calls.clear()
+    out = self._run()  # service reachable again: the next run retries and sends no receipt
+    self.assertEqual([c[:2] for c in self.calls if c[0] == "DELETE"], [("DELETE", "/api/identity")])
+    self.assertFalse(any(c[1] == "/mcp" for c in self.calls))
+    self.assertNotIn("pending_forget", json.load(open(os.path.join(self.dir.name, ".cfg", "consent.json"))))
+    self.assertEqual(out["receipt"]["accepted"], 1)
+
+
+NetworkConsentTest.test_deletion_is_retried_until_the_service_confirms = _test_deletion_is_retried_until_the_service_confirms
