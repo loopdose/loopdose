@@ -16,14 +16,24 @@ pipeline, and each verdict a `gen_ai.evaluation.result` event (see
 docs/otel-receipt.md). Sharing a receipt with Loopdose stays a separate,
 explicit step (Client.submit_outcome_receipt).
 """
+import csv
+import datetime
 import hashlib
 import inspect
+import io
+import json
+import re
 import time
 
 from .receipt import build_receipt, contract_fingerprint
 from .verify import ContractError, validate_contract, verify_run
 
-REPORT_VERSION = "loopdose.trace-report/0.1"
+REPORT_VERSION = "loopdose.trace-report/0.2"
+_DECISION = re.compile(r"^[A-Za-z0-9-]{1,36}$")
+FEES_ONLY = ("Provider fees only: compute, review and correction are not included, "
+             "so cost per accepted is a lower bound, not the full cost.")
+_CSV_FIELDS = ("call", "method", "provider", "ok", "error_type", "latency_ms", "cost_micros",
+               "accepted", "acceptance", "signal", "supersedes", "superseded_by")
 EVAL_EVENT = "gen_ai.evaluation.result"
 _PLAIN = (str, bytes, int, float, bool, type(None), tuple, list, dict, set)
 
@@ -94,9 +104,12 @@ class _Node:
 class Tracer:
     def __init__(self, client, provider, contract=None, capability=None, cost_per_call=None, cost=None,
                  currency="USD", methods=None, judge=None, tracer=None, otel=False, session=None,
-                 infer=True):
+                 infer=True, decision_id=None):
         if not isinstance(provider, str) or not 0 < len(provider) <= 80:
             raise ContractError("provider is required, e.g. 'mistral'")
+        if decision_id is not None and (not isinstance(decision_id, str) or not _DECISION.match(decision_id)):
+            raise ContractError("decision_id must be the id returned by choose_tool")
+        self.decision_id = decision_id
         if currency not in ("EUR", "USD"):
             raise ContractError("Invalid currency")
         if cost is not None and not callable(cost):
@@ -131,7 +144,8 @@ class Tracer:
         if self.methods is not None and path not in self.methods:
             return fn(*args, **kwargs)
         rec = {"call": len(self.calls) + 1, "method": path, "provider": self.provider, "ok": None,
-               "error_type": None, "latency_ms": None, "cost_micros": None, "accepted": None, "acceptance": None}
+               "error_type": None, "latency_ms": None, "cost_micros": None, "accepted": None, "acceptance": None,
+               "signal": None, "supersedes": None, "superseded_by": None}
         self.calls.append(rec)
         span = self._otel.start_span(path, attributes={"gen_ai.provider.name": self.provider,
                                                        "loopdose.method": path}) if self._otel else None
@@ -199,12 +213,27 @@ class Tracer:
             other = self.session._saw(self, rec, key)
             if other is not None and other[0] is not self:
                 prev = other
-        if prev is not None and prev[1]["accepted"] is None and prev[1]["ok"]:
+        if prev is None:
+            return
+        if prev[0] is self:
+            if prev[1]["accepted"] is True:
+                return  # running an accepted unit again is a new run, not a retry
+            # A retry: the earlier call no longer stands for its unit. Its cost
+            # still counts; it is a retry, not another unit.
+            prev[1]["superseded_by"] = rec["call"]
+            rec["supersedes"] = prev[1]["call"]
+            signal = "retry"
+        else:
+            signal = "switch"
+        if prev[1]["accepted"] is None and prev[1]["ok"]:
+            prev[1]["signal"] = signal
             prev[0].mark(prev[1], False, inferred=True)
 
     def corrected(self, call):
         """A person had to correct this result: recorded as an inferred rejection."""
-        return self.mark(call, False, inferred=True)
+        rec = self.mark(call, False, inferred=True)
+        rec["signal"] = "correction"
+        return rec
 
     # -- verdicts --------------------------------------------------------------
     def mark(self, call, accepted, inferred=False):
@@ -260,9 +289,28 @@ class Tracer:
         """Per-call records without OpenTelemetry handles."""
         return [{k: v for k, v in r.items() if not k.startswith("_")} for r in self.calls]
 
+    def _scope(self):
+        # The receipt's population: every judged final call (one per unit) plus the
+        # earlier attempts it retried, whose cost is part of that unit's cost.
+        by = {r["call"]: r for r in self.calls}
+        finals = [r for r in self.calls if r["accepted"] is not None and r["superseded_by"] is None]
+        chain = []
+        for r in finals:
+            cur = r
+            while cur is not None:
+                chain.append(cur)
+                cur = by.get(cur["supersedes"])
+        costs = [r["cost_micros"] for r in chain]
+        return {"finals": finals, "units": len(finals), "retries": len(chain) - len(finals),
+                "accepted": sum(1 for r in finals if r["accepted"]),
+                "provider_cost_micros": sum(costs) if chain and all(c is not None for c in costs) else None,
+                "excluded_calls": len(self.calls) - len(chain)}
+
     def report(self, snapshot=None):
-        """Local report. snapshot: a choose_tool snapshot you already have (offline) to
-        name a cheaper measured option; none is invented without it."""
+        """Local operator report, fit for an audit trail: what was bought, under which
+        rule, whether it passed, what it cost, coverage and the alternative. Counts and
+        costs only. snapshot: a choose_tool snapshot you already have (offline) to name a
+        cheaper measured option; none is invented without it."""
         rs = self.records()
         costs = [r["cost_micros"] for r in rs]
         known = all(c is not None for c in costs) and bool(rs)
@@ -272,16 +320,38 @@ class Tracer:
         wasted = sum(r["cost_micros"] for r in rs if r["accepted"] is False) if known else None
         lat = sorted(r["latency_ms"] for r in rs if r["latency_ms"] is not None)
         per_acc = None if spend is None or acc == 0 or acc + rej < len(rs) else spend // acc
+        scope = self._scope()
+        retries = sum(1 for r in rs if r["superseded_by"] is not None)
+        rule = None
+        if self.contract:
+            a = self.contract["acceptance"]
+            rule = {"verifier": a.get("verifier"), "fields": [f["name"] for f in a.get("fields", [])],
+                    "min_acceptance_rate": a.get("min_acceptance_rate")}
+        note = "Measured on your calls only, on your machine. Nothing was sent to Loopdose."
+        if per_acc is None:
+            note += " Cost per accepted needs every cost known and every call judged."
+        elif spend is not None:
+            note += " " + FEES_ONLY
+        if scope["excluded_calls"]:
+            note += " %d unjudged call(s) are left out of the receipt." % scope["excluded_calls"]
         out = {
-            "kind": REPORT_VERSION, "provider": self.provider, "currency": self.currency,
-            "contract_fingerprint": contract_fingerprint(self.contract) if self.contract else None,
+            "kind": REPORT_VERSION, "generated_on": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
+            "decision_id": self.decision_id, "provider": self.provider, "capability": self.capability,
+            "currency": self.currency,
+            "contract_fingerprint": contract_fingerprint(self.contract) if self.contract else None, "rule": rule,
             "calls": len(rs), "errors": sum(1 for r in rs if r["ok"] is False),
+            "units": len(rs) - retries, "retries": retries,
             "accepted": acc, "rejected": rej, "unjudged": len(rs) - acc - rej,
+            "acceptance": {"explicit": sum(1 for r in rs if r["acceptance"] == "explicit"),
+                           "inferred": sum(1 for r in rs if r["acceptance"] == "inferred")},
             "spend_micros": spend, "spend_on_rejected_micros": wasted, "cost_per_accepted_micros": per_acc,
+            "cost_basis": "provider_fees_only" if spend is not None else None,
+            "cost_per_accepted_is_lower_bound": per_acc is not None,
+            "receipt_scope": {k: scope[k] for k in ("units", "retries", "accepted", "provider_cost_micros",
+                                                     "excluded_calls")},
             "latency_ms": {"median": lat[len(lat) // 2], "max": lat[-1]} if lat else None,
             "alternative": None,
-            "note": "Measured on your calls only, on your machine. Nothing was sent to Loopdose."
-                    + ("" if per_acc is not None else " Cost per accepted needs every cost known and every call judged."),
+            "note": note,
         }
         if snapshot is not None:
             out["alternative"] = _alternative(snapshot, per_acc, self.currency, self.capability)
@@ -290,23 +360,64 @@ class Tracer:
                                            "in your currency (fees-only costs leave out compute and review).")
         return out
 
+    def export(self, fmt="json", snapshot=None):
+        """The report as text to keep or hand to an auditor: "json", "md" (summary) or
+        "csv" (one row per call). Counts, costs and verdicts only: no inputs, outputs or secrets."""
+        if fmt == "csv":
+            buf = io.StringIO()
+            w = csv.DictWriter(buf, fieldnames=_CSV_FIELDS, lineterminator="\n")
+            w.writeheader()
+            for r in self.records():
+                w.writerow({k: r.get(k) for k in _CSV_FIELDS})
+            return buf.getvalue()
+        r = self.report(snapshot=snapshot)
+        if fmt == "json":
+            return json.dumps(r, indent=2, ensure_ascii=False)
+        if fmt != "md":
+            raise ContractError('fmt must be "json", "md" or "csv"')
+
+        def money(m):
+            return "unknown" if m is None else "%.6f %s" % (m / 1e6, r["currency"])
+        rule = r["rule"] or {}
+        lines = [
+            "# Loopdose operator report", "",
+            "| | |", "| --- | --- |",
+            "| Date (UTC) | %s |" % r["generated_on"],
+            "| Decision | %s |" % (r["decision_id"] or "not linked"),
+            "| Provider / capability | %s / %s |" % (r["provider"], r["capability"] or "not set"),
+            "| Rule | %s on %s, minimum %s |" % (rule.get("verifier") or "no contract",
+                                              ", ".join(rule.get("fields") or []) or "-",
+                                              rule.get("min_acceptance_rate") if rule.get("min_acceptance_rate") is not None else "not set"),
+            "| Contract | %s |" % (r["contract_fingerprint"] or "none"),
+            "| Calls / units / retries / errors | %d / %d / %d / %d |" % (r["calls"], r["units"], r["retries"], r["errors"]),
+            "| Accepted / rejected / unjudged | %d / %d / %d |" % (r["accepted"], r["rejected"], r["unjudged"]),
+            "| Verdicts explicit / inferred | %d / %d |" % (r["acceptance"]["explicit"], r["acceptance"]["inferred"]),
+            "| Spend | %s |" % money(r["spend_micros"]),
+            "| Spend on rejected | %s |" % money(r["spend_on_rejected_micros"]),
+            "| Cost per accepted | %s%s |" % (money(r["cost_per_accepted_micros"]),
+                                             " (lower bound)" if r["cost_per_accepted_is_lower_bound"] else ""),
+            "| Alternative | %s |" % ((r["alternative"] or {}).get("capability_id") or "none named"),
+            "", r["note"], "",
+        ]
+        return "\n".join(lines)
+
     def receipt(self, capability=None, version="custom"):
-        """Outcome Receipt (counts and costs only) for the judged calls, to share if you choose."""
+        """Outcome Receipt (counts and costs only) for the judged units, to share if you choose.
+        One unit per final call; earlier attempts of the same input are retries, and their
+        cost is part of the unit's cost. Unjudged calls are left out (see report()["receipt_scope"])."""
         if self.contract is None:
             raise ContractError("receipt needs trace(..., contract=...)")
-        rs = [r for r in self.records() if r["accepted"] is not None]
-        if not rs:
+        scope = self._scope()
+        if not scope["finals"]:
             raise ContractError("No judged calls")
         cap = capability or self.capability
         if not cap:
             raise ContractError("receipt needs a capability id, e.g. 'mistral-ocr'")
-        costs = [r["cost_micros"] for r in rs]
-        provider = sum(costs) if all(c is not None for c in costs) else None
-        lat = sorted(r["latency_ms"] for r in rs)
-        v = {"attempted": len(rs), "accepted": sum(1 for r in rs if r["accepted"])}
+        lat = sorted(r["latency_ms"] for r in scope["finals"] if r["latency_ms"] is not None)
+        v = {"attempted": scope["units"], "accepted": scope["accepted"]}
         return build_receipt(self.contract, v, {"id": cap, "version": version}, mode="production_reported",
-                             currency=self.currency, costs={"provider": provider}, latency_ms=lat[len(lat) // 2])
-
+                             currency=self.currency, costs={"provider": scope["provider_cost_micros"]},
+                             retries=scope["retries"], latency_ms=lat[len(lat) // 2] if lat else None)
 
 def _alternative(snapshot, ours, currency, capability):
     opts = snapshot.get("options") if isinstance(snapshot, dict) else None
