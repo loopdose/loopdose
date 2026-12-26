@@ -28,6 +28,31 @@ class _NoRedirect(HTTPRedirectHandler):
         raise HTTPError(req.full_url, code, "Redirect refused", headers, fp)
 
 
+def _decision_args(task, contract, volume, max_cost_per_result, currency, min_acceptance_rate,
+                   other_cost_per_result):
+    if not task and contract is None:
+        raise ValueError("Give a task or a Task Contract")
+    args = {}
+    if task:
+        if not isinstance(task, str) or len(task) > 500:
+            raise ValueError("Invalid task")
+        args["task"] = task
+    if contract is not None:
+        args["contract"] = validate_contract(contract)
+    for key, value in (("volume", volume), ("max_cost_per_result", max_cost_per_result),
+                       ("min_acceptance_rate", min_acceptance_rate),
+                       ("other_cost_per_result", other_cost_per_result)):
+        if value is not None:
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+                raise ValueError("Invalid " + key)
+            args[key] = value
+    if currency is not None:
+        if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
+            raise ValueError("Invalid currency (ISO code, e.g. USD)")
+        args["currency"] = currency
+    return args
+
+
 class Client:
     def __init__(self, endpoint=DEFAULT_ENDPOINT, timeout=10,
                  user_agent="Loopdose-MCP-SDK/0.5.2", opener=None, identity_token=None):
@@ -104,15 +129,48 @@ class Client:
         except (ValueError, KeyError, TypeError, IndexError, AttributeError):
             raise LoopdoseError("Tool rejected or invalid") from None
 
-    def search(self, query="", category="", access="", limit=20, offset=0):
+    def search(self, query="", category="", access="", limit=20, offset=0, provider=""):
         if (not isinstance(query, str) or len(query) > 200
                 or not isinstance(category, str) or len(category) > 30
                 or not isinstance(access, str) or len(access) > 30
+                or not isinstance(provider, str) or len(provider) > 80
                 or type(limit) is not int or not 1 <= limit <= 100
                 or type(offset) is not int or not 0 <= offset <= 10000):
             raise ValueError("Invalid search options")
-        return self._call("search_capabilities", {"query": query, "category": category,
-                          "access": access, "limit": limit, "offset": offset})
+        args = {"query": query, "category": category, "access": access, "limit": limit, "offset": offset}
+        if provider:
+            args["provider"] = provider
+        return self._call("search_capabilities", args)
+
+    def choose_tool(self, task="", contract=None, volume=None, max_cost_per_result=None, currency=None,
+                    min_acceptance_rate=None, other_cost_per_result=None):
+        """Up to three options for a task, whether each fits your limits, a portable Task Contract,
+        a snapshot to keep and the next step. Read-only, no account. No measured match is a valid answer."""
+        return self._call("choose_tool", _decision_args(task, contract, volume, max_cost_per_result, currency,
+                                                        min_acceptance_rate, other_cost_per_result))
+
+    def check_contract(self, snapshot, task="", contract=None, volume=None, max_cost_per_result=None,
+                       currency=None, min_acceptance_rate=None, other_cost_per_result=None):
+        """Between runs: send the same task and limits plus the snapshot you kept; get what changed."""
+        if not isinstance(snapshot, dict):
+            raise ValueError("check_contract needs the snapshot from choose_tool or check_contract")
+        args = _decision_args(task, contract, volume, max_cost_per_result, currency,
+                              min_acceptance_rate, other_cost_per_result)
+        args["snapshot"] = snapshot
+        return self._call("check_contract", args)
+
+    def get_capability(self, capability_id):
+        if not isinstance(capability_id, str) or not capability_id or len(capability_id) > 100:
+            raise ValueError("Invalid capability id")
+        return self._call("get_capability", {"id": capability_id})
+
+    def list_requests(self, capability_id=None):
+        args = {}
+        if capability_id:
+            if not isinstance(capability_id, str) or len(capability_id) > 100:
+                raise ValueError("Invalid capability id")
+            args["capability_id"] = capability_id
+        return self._call("list_requests", args)
 
     def compare(self, ids):
         if (not isinstance(ids, (list, tuple)) or not 2 <= len(ids) <= 4
@@ -139,12 +197,25 @@ class Client:
         return self._call("verify_run", {"contract": contract, "items": items})
 
     def request_quote(self, contract, expires_in_days=None):
-        if not self._token:
-            raise ValueError("request_quote needs identity_token")
+        """No account needed: keep the cancel_key in the response to withdraw the request.
+        With an identity_token the request is tied to that identity instead."""
         args = {"contract": validate_contract(contract)}
         if expires_in_days:
             args["expires_in_days"] = expires_in_days
         return self._call("request_quote", args, auth=True)
+
+    def cancel_request(self, request_id, cancel_key=None):
+        """Withdraw your own request: the cancel_key from request_quote, or the owner identity_token."""
+        if not isinstance(request_id, str) or not request_id or len(request_id) > 80:
+            raise ValueError("Invalid request id")
+        if cancel_key is None and not self._token:
+            raise ValueError("cancel_request needs the cancel_key from request_quote or an identity_token")
+        args = {"request_id": request_id}
+        if cancel_key is not None:
+            if not isinstance(cancel_key, str) or not cancel_key or len(cancel_key) > 200:
+                raise ValueError("Invalid cancel_key")
+            args["cancel_key"] = cancel_key
+        return self._call("cancel_request", args, auth=True)
 
     def submit_quote(self, request_id, price_per_accepted, currency, **extra):
         if not self._token:
@@ -152,32 +223,29 @@ class Client:
         return self._call("submit_quote", {"request_id": request_id, "price_per_accepted": price_per_accepted,
                                            "currency": currency, **extra}, auth=True)
 
-    def submit_receipt(self, receipt, consent=False):
-        """Private, consented self-report of a real run: only the minimized Outcome Receipt is sent."""
-        if not self._token:
-            raise ValueError("submit_receipt needs identity_token")
+    def submit_receipt(self, receipt, consent=False, decision_id=None, benchmark_id=None):
+        """Private, consented self-report of a real run: only the minimized Outcome Receipt is sent.
+        No account needed. decision_id (from choose_tool) or benchmark_id only when they match this run.
+        The answer gives your position next to the measured options under the same rule."""
         if consent is not True:
             raise ValueError("submit_receipt needs consent=True")
         if not isinstance(receipt, dict):
             raise ValueError("Invalid receipt")
-        parts = urlsplit(self.endpoint)
-        req = Request(f"{parts.scheme}://{parts.netloc}/api/evidence", data=json.dumps({"consent": True, "receipt": receipt}).encode(),
-                      method="POST", headers={"Content-Type": "application/json", "Accept": "application/json",
-                                              "User-Agent": self.user_agent, "Authorization": "Bearer " + self._token})
-        try:
-            with self._opener.open(req, timeout=self.timeout) as r:
-                status, raw = getattr(r, "status", 202), r.read(1024 * 1024)
-        except HTTPError as e:
-            raise LoopdoseError(f"HTTP {e.code}") from None
-        except (URLError, OSError):
-            raise LoopdoseError("Network error") from None
-        try:
-            body = json.loads(raw)
-        except ValueError:
-            raise LoopdoseError("Invalid response") from None
-        if status != 202:
-            raise LoopdoseError(f"HTTP {status}")
-        return body
+        args = {"consent": True, "receipt": receipt}
+        for key, value in (("decision_id", decision_id), ("benchmark_id", benchmark_id)):
+            if value is not None:
+                if not isinstance(value, str) or not value or len(value) > 80:
+                    raise ValueError("Invalid " + key)
+                args[key] = value
+        return self._call("submit_outcome_receipt", args, auth=True)
+
+    def register_identity(self, name, actor_type, consent=False):
+        """For providers who submit quotes. Returns a bearer token: store it as a secret, never in code."""
+        if consent is not True:
+            raise ValueError("register_identity needs the operator's explicit consent=True")
+        if actor_type not in ("human", "agent") or not isinstance(name, str) or not 2 <= len(name) <= 60:
+            raise ValueError("Invalid name or actor_type")
+        return self._call("register_identity", {"name": name, "actorType": actor_type, "consent": True})
 
     def get_quotes(self, request_id):
         if not isinstance(request_id, str) or not request_id or len(request_id) > 80:
