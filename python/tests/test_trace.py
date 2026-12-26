@@ -107,10 +107,25 @@ class TraceTest(unittest.TestCase):
         t.mark(1, True)
         snap = {"as_of": "2026-12-24", "options": [
             {"capability_id": "mistral-ocr", "cost": 0.001, "currency": "EUR", "fits": True},
-            {"capability_id": "tesseract-ocr", "benchmark": "invoices-pdf-v1", "acceptance_rate": 1, "cost": 0.0, "currency": "EUR", "fits": True},
-            {"capability_id": "usd-only", "cost": 0.0001, "currency": "USD", "fits": True}]}
+            {"capability_id": "tesseract-ocr", "benchmark": "invoices-pdf-v1", "acceptance_rate": 1, "cost": 0.0, "currency": "EUR",
+             "cost_basis": "provider fees only", "fits": True},
+            {"capability_id": "no-basis", "cost": 0.0, "currency": "EUR", "fits": True},
+            {"capability_id": "full-cost", "benchmark": "invoices-pdf-v1", "acceptance_rate": 1, "cost": 0.004, "currency": "EUR",
+             "cost_basis": "full cost", "fits": True},
+            {"capability_id": "usd-only", "cost": 0.0001, "currency": "USD", "cost_basis": "full cost", "fits": True}]}
         alt = t.report(snapshot=snap)["alternative"]
-        self.assertEqual((alt["capability_id"], alt["cost_per_accepted_micros"]), ("tesseract-ocr", 0))
+        self.assertEqual((alt["capability_id"], alt["cost_per_accepted_micros"]), ("full-cost", 4000))
+
+    def test_fees_only_cost_is_never_cheaper(self):
+        t = trace(Client(), "mistral", contract=C, cost_per_call=0.01, currency="EUR", capability="mistral-ocr")
+        t.client.ocr.process("doc")
+        t.mark(1, True)
+        snap = {"as_of": "2026-12-26", "options": [
+            {"capability_id": "tesseract-ocr", "cost": 0.0, "currency": "EUR", "cost_basis": "provider fees only", "fits": True},
+            {"capability_id": "old-snapshot", "cost": 0.0, "currency": "EUR", "fits": True}]}
+        r = t.report(snapshot=snap)
+        self.assertIsNone(r["alternative"])
+        self.assertIn("full measured cost", r["alternative_note"])
 
     def test_receipt_counts_judged_calls(self):
         t = trace(Client(), "mistral", contract=C, cost_per_call=0.001, capability="mistral-ocr")

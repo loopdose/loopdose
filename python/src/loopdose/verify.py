@@ -13,7 +13,9 @@ CONTRACT_VERSION = "loopdose.task-contract/0.1"
 FIELD_TYPES = ("text", "id", "number", "date")
 EVIDENCE_LEVELS = ("documented", "provider_submitted", "measured_execution", "reported_production",
                    "accepted_outcome", "external_transaction")
-CURRENCIES = ("EUR", "USD")
+# Same list as the server's contract.mjs: USD, EUR and every currency with an ECB daily reference rate.
+CURRENCIES = ("USD", "EUR", "JPY", "CZK", "DKK", "GBP", "HUF", "PLN", "RON", "SEK", "CHF", "ISK", "NOK", "TRY",
+              "AUD", "BRL", "CAD", "CNY", "HKD", "IDR", "ILS", "INR", "KRW", "MXN", "MYR", "NZD", "PHP", "SGD", "THB", "ZAR")
 _TOP = ("version", "task", "unit", "acceptance", "volume", "budget", "rights", "evidence_required")
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
@@ -117,7 +119,7 @@ def validate_contract(c):
             raise ContractError("Invalid budget")
         _only(b, ("max_per_accepted", "currency"), "budget")
         m = b.get("max_per_accepted")
-        if not _is_num(m) or not 0 < m <= 1000000:
+        if not _is_num(m) or not 0 <= m <= 1000000:
             raise ContractError("Invalid budget.max_per_accepted")
         if b.get("currency") not in CURRENCIES:
             raise ContractError("Invalid budget.currency")

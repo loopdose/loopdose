@@ -102,3 +102,17 @@ class QuoteTokenTests(unittest.TestCase):
             Client(opener=opener).request_quote({})
         with self.assertRaises(ValueError):
             Client(identity_token="short")
+
+
+class ContractParityTest(unittest.TestCase):
+    """The server returns contracts with a 0 budget or in any ECB currency; the SDK must accept them."""
+
+    def test_server_contracts_validate(self):
+        from loopdose import validate_contract, ContractError
+        base = {"task": "Extract invoice totals", "unit": "invoice",
+                "acceptance": {"verifier": "field_match", "fields": [{"name": "total", "type": "number"}]}}
+        for budget in ({"max_per_accepted": 0, "currency": "USD"}, {"max_per_accepted": 0.006, "currency": "GBP"}):
+            self.assertEqual(validate_contract({**base, "budget": budget})["budget"], budget)
+        for bad in ({"max_per_accepted": -1, "currency": "USD"}, {"max_per_accepted": 1, "currency": "XXX"}):
+            with self.assertRaises(ContractError):
+                validate_contract({**base, "budget": bad})

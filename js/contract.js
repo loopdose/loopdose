@@ -15,7 +15,10 @@ export const FIELD_TYPES = ['text', 'id', 'number', 'date'];
 //   accepted_outcome      a result checked against a valid reference
 //   external_transaction  a real economic exchange, recorded apart from tests
 export const EVIDENCE_LEVELS = ['documented', 'provider_submitted', 'measured_execution', 'reported_production', 'accepted_outcome', 'external_transaction'];
-export const CURRENCIES = ['EUR', 'USD'];
+// USD first (the unit agents pay in), then EUR and every currency with an ECB
+// daily reference rate (checked 21-12-2026), so costs can be shown in any of them.
+export const CURRENCIES = ['USD', 'EUR', 'JPY', 'CZK', 'DKK', 'GBP', 'HUF', 'PLN', 'RON', 'SEK', 'CHF', 'ISK', 'NOK', 'TRY',
+  'AUD', 'BRL', 'CAD', 'CNY', 'HKD', 'IDR', 'ILS', 'INR', 'KRW', 'MXN', 'MYR', 'NZD', 'PHP', 'SGD', 'THB', 'ZAR'];
 
 export const taskContractSchema = {
   $id: 'https://loopdose.com/schemas/task-contract-0.1.json',
@@ -24,22 +27,23 @@ export const taskContractSchema = {
   required: ['task', 'unit', 'acceptance'],
   additionalProperties: false,
   properties: {
-    version: { const: CONTRACT_VERSION },
+    version: { const: CONTRACT_VERSION, description: 'Contract format version. Optional; defaults to the current one.' },
     task: { type: 'string', minLength: 5, maxLength: 300, description: 'What the agent needs done, in plain words.' },
     unit: { type: 'string', minLength: 1, maxLength: 60, description: 'One unit of work, e.g. "invoice", "audio minute".' },
     acceptance: {
       type: 'object',
+      description: 'The rule that decides whether one unit of output counts as a correct result.',
       required: ['verifier', 'fields'],
       additionalProperties: false,
       properties: {
-        verifier: { const: 'field_match' },
+        verifier: { const: 'field_match', description: 'How outputs are checked: field_match compares each named field with the reference value.' },
         fields: {
-          type: 'array', minItems: 1, maxItems: 30,
+          type: 'array', minItems: 1, maxItems: 30, description: 'The fields every output must carry, e.g. total and invoice_date.',
           items: {
             type: 'object', required: ['name', 'type'], additionalProperties: false,
             properties: {
-              name: { type: 'string', pattern: '^[a-z][a-z0-9_]{0,39}$' },
-              type: { enum: FIELD_TYPES },
+              name: { type: 'string', pattern: '^[a-z][a-z0-9_]{0,39}$', description: 'Field name in snake_case, the same key in output and reference.' },
+              type: { enum: FIELD_TYPES, description: 'How the field is compared: text ignores case, accents and punctuation; id compares letters and digits only, ignoring case and separators; number must be within tolerance; date must be the same calendar date.' },
               tolerance: { type: 'number', minimum: 0, maximum: 1000, description: 'Absolute tolerance for number fields. Default 0.01.' }
             }
           }
@@ -48,16 +52,18 @@ export const taskContractSchema = {
         min_acceptance_rate: { type: 'number', exclusiveMinimum: 0, maximum: 1, description: 'Share of units that must be accepted for a capability to be eligible, e.g. 0.99. Optional.' }
       }
     },
-    volume: { type: 'integer', minimum: 1, maximum: 100000000 },
+    volume: { type: 'integer', minimum: 1, maximum: 100000000, description: 'Units you expect to process, used to estimate total cost.' },
     budget: {
       type: 'object', required: ['max_per_accepted', 'currency'], additionalProperties: false,
-      properties: { max_per_accepted: { type: 'number', exclusiveMinimum: 0, maximum: 1000000 }, currency: { enum: CURRENCIES } }
+      description: 'Your cap on cost per correct result.',
+      properties: { max_per_accepted: { type: 'number', minimum: 0, maximum: 1000000, description: 'Maximum cost per accepted result; 0 requires zero full cost, not merely zero provider fees.' }, currency: { enum: CURRENCIES, description: 'ISO 4217 code of max_per_accepted.' } }
     },
     rights: {
       type: 'object', additionalProperties: false,
-      properties: { data_retention: { enum: ['none', 'transient', 'provider_policy'] }, training_use: { enum: ['forbidden', 'allowed'] } }
+      description: 'What a provider may do with your data.',
+      properties: { data_retention: { enum: ['none', 'transient', 'provider_policy'], description: 'Data retention you require from the provider: none, transient, or provider_policy (whatever its own terms allow).' }, training_use: { enum: ['forbidden', 'allowed'], description: 'Whether the provider may train on your data.' } }
     },
-    evidence_required: { enum: EVIDENCE_LEVELS }
+    evidence_required: { enum: EVIDENCE_LEVELS, description: 'Weakest evidence you accept for a price or result: documented, provider_submitted, measured_execution, reported_production, accepted_outcome, external_transaction.' }
   }
 };
 
@@ -116,7 +122,7 @@ export function validateContract(input) {
     const b = input.budget;
     if (!plain(b)) fail('Invalid budget');
     only(b, ['max_per_accepted', 'currency'], 'budget');
-    if (typeof b.max_per_accepted !== 'number' || !(b.max_per_accepted > 0 && b.max_per_accepted <= 1000000)) fail('Invalid budget.max_per_accepted');
+    if (typeof b.max_per_accepted !== 'number' || !(b.max_per_accepted >= 0 && b.max_per_accepted <= 1000000)) fail('Invalid budget.max_per_accepted');
     if (!CURRENCIES.includes(b.currency)) fail('Invalid budget.currency');
     out.budget = { max_per_accepted: b.max_per_accepted, currency: b.currency };
   }
