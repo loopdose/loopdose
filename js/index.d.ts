@@ -1,5 +1,5 @@
 export class LoopdoseError extends Error {}
-export type SearchOptions = {query?: string; category?: string; access?: string; limit?: number; offset?: number};
+export type SearchOptions = {query?: string; category?: string; access?: string; limit?: number; offset?: number; provider?: string};
 export type Capability = {id:string; category:string; [key:string]:unknown};
 export type CapabilityResult = {results:Capability[]; [key:string]:unknown};
 export const VERSION: string;
@@ -22,13 +22,20 @@ export function normNumber(v:unknown):number|null;
 export function normDate(v:unknown):string|null;
 export function normId(v:unknown):string|null;
 export function normText(v:unknown):string|null;
+export type DecisionArgs={task?:string;contract?:TaskContract;volume?:number;max_cost_per_result?:number;currency?:string;min_acceptance_rate?:number;other_cost_per_result?:number};
 export class LoopdoseClient {
  constructor(options?:{endpoint?:string;timeoutMs?:number;fetchImpl?:typeof fetch;userAgent?:string;identityToken?:string|null});
  compareOutcomes(args?:{task?:string;contract?:TaskContract;comparison_id?:string;capability_ids?:string[];include_items?:boolean}):Promise<unknown>;
  verifyRemote(contract:TaskContract, items:VerifyItem[]):Promise<VerifyResult>;
- requestQuote(contract:TaskContract, options?:{expiresInDays?:number}):Promise<{request_id:string;status:string;expires_at:string}>;
+ requestQuote(contract:TaskContract, options?:{expiresInDays?:number}):Promise<{request_id:string;status:string;expires_at:string;cancel_key?:string}>;
+ cancelRequest(requestId:string, options?:{cancelKey?:string}):Promise<unknown>;
+ chooseTool(args:DecisionArgs):Promise<unknown>;
+ checkContract(snapshot:Record<string, unknown>, args:DecisionArgs):Promise<unknown>;
+ getCapability(id:string):Promise<unknown>;
+ listRequests(options?:{capabilityId?:string}):Promise<unknown>;
+ registerIdentity(args:{name:string;actorType:'human'|'agent';consent:true}):Promise<unknown>;
  submitQuote(quote:{request_id:string;price_per_accepted:number;currency:'EUR'|'USD';capability_id?:string;evidence_level?:string;evidence_url?:string;valid_days?:number;notes?:string}):Promise<{quote_id:string;status:string;within_budget:boolean|null}>;
- submitReceipt(receipt: Record<string, unknown>, options: { consent: true }): Promise<{ id: string; status: "pending"; provenance: "self_reported"; public: false }>;
+ submitReceipt(receipt: Record<string, unknown>, options: { consent: true; decisionId?: string; benchmarkId?: string }): Promise<unknown>;
   getQuotes(requestId:string):Promise<unknown>;
  initialize():Promise<unknown>;
  listTools():Promise<unknown>;

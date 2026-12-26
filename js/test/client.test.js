@@ -41,16 +41,36 @@ test('quote calls send the identity token only for write tools',async()=>{
  assert.equal(calls[1].headers.authorization,'Bearer '+token);
  assert.equal(calls[2].headers.authorization,undefined);
  assert.equal(JSON.parse(calls[1].body).params.name,'request_quote');
- assert.throws(()=>new LoopdoseClient().requestQuote({}),TypeError);
+ assert.throws(()=>new LoopdoseClient().requestQuote({}));  // invalid contract; no account is needed
  assert.throws(()=>new LoopdoseClient({identityToken:'short'}),TypeError);
 });
-test('submitReceipt sends only the receipt, with consent and token',async()=>{
- const calls=[];const token='a'.repeat(43);
- const c=new LoopdoseClient({identityToken:token,fetchImpl:async(url,r)=>{calls.push({url,r});return new Response(JSON.stringify({id:'x',status:'pending',provenance:'self_reported',public:false}),{status:202,headers:{'content-type':'application/json'}});}});
- await assert.rejects(c.submitReceipt({a:1}),TypeError);
- const out=await c.submitReceipt({schema_version:'0.1'},{consent:true});
- assert.equal(out.status,'pending');assert.equal(calls[0].url,'https://loopdose.com/api/evidence');
- assert.deepEqual(JSON.parse(calls[0].r.body),{consent:true,receipt:{schema_version:'0.1'}});
- assert.equal(calls[0].r.headers.authorization,'Bearer '+token);
- await assert.rejects(new LoopdoseClient().submitReceipt({},{consent:true}),TypeError);
+test('submitReceipt needs no account and goes through the MCP tool',async()=>{
+ const calls=[];
+ const c=new LoopdoseClient({fetchImpl:async(url,r)=>{calls.push({url,r});return fixture(r,{content:[{type:'text',text:'{"id":"x","status":"pending","public":false}'}]});}});
+ await assert.rejects(async()=>c.submitReceipt({a:1}),TypeError);
+ const out=await c.submitReceipt({schema_version:'0.1'},{consent:true,decisionId:'d-1'});
+ assert.equal(out.status,'pending');assert.equal(calls[0].url,'https://loopdose.com/mcp');
+ assert.deepEqual(JSON.parse(calls[0].r.body).params,{name:'submit_outcome_receipt',arguments:{consent:true,receipt:{schema_version:'0.1'},decision_id:'d-1'}});
+ assert.equal(calls[0].r.headers.authorization,undefined);
+});
+const TOOLS={choose_tool:'chooseTool',check_contract:'checkContract',get_capability:'getCapability',search_capabilities:'search',compare_outcomes:'compareOutcomes',verify_run:'verifyRemote',submit_outcome_receipt:'submitReceipt',request_quote:'requestQuote',get_quotes:'getQuotes',cancel_request:'cancelRequest',list_requests:'listRequests',submit_quote:'submitQuote',register_identity:'registerIdentity'};
+test('every public MCP tool has a client method',()=>{
+ const c=new LoopdoseClient();for(const m of Object.values(TOOLS))assert.equal(typeof c[m],'function',m);
+});
+test('decision cycle and quote requests need no account',async()=>{
+ const calls=[];const c=new LoopdoseClient({fetchImpl:async(_,r)=>{calls.push(r);return fixture(r,{content:[{type:'text',text:'{"ok":true}'}]});}});
+ const p=()=>JSON.parse(calls.at(-1).body).params;
+ await c.chooseTool({task:'extract invoice totals',volume:1000,max_cost_per_result:0.01,currency:'GBP',min_acceptance_rate:0.95,other_cost_per_result:0.002});
+ assert.deepEqual(p(),{name:'choose_tool',arguments:{task:'extract invoice totals',volume:1000,max_cost_per_result:0.01,min_acceptance_rate:0.95,other_cost_per_result:0.002,currency:'GBP'}});
+ await c.checkContract({as_of:'2026-12-26',options:[]},{task:'extract invoice totals'});assert.equal(p().arguments.snapshot.as_of,'2026-12-26');
+ await c.getCapability('mistral-ocr');assert.deepEqual(p(),{name:'get_capability',arguments:{id:'mistral-ocr'}});
+ await c.listRequests({capabilityId:'mistral-ocr'});assert.deepEqual(p().arguments,{capability_id:'mistral-ocr'});
+ await c.search({query:'ocr',provider:'mistral'});assert.equal(p().arguments.provider,'mistral');
+ await c.requestQuote({task:'Extract invoice totals',unit:'invoice',acceptance:{verifier:'field_match',fields:[{name:'total',type:'number'}]}});assert.equal(p().name,'request_quote');
+ await c.cancelRequest('r1',{cancelKey:'k1'});assert.deepEqual(p(),{name:'cancel_request',arguments:{request_id:'r1',cancel_key:'k1'}});
+ assert.ok(calls.every(r=>r.headers.authorization===undefined));
+ assert.throws(()=>c.chooseTool({}),TypeError);assert.throws(()=>c.chooseTool({task:'x',volume:-1}),TypeError);
+ assert.throws(()=>c.checkContract(null,{task:'x'}),TypeError);assert.throws(()=>c.cancelRequest('r1'),TypeError);
+ assert.throws(()=>c.registerIdentity({name:'Acme OCR',actorType:'agent'}),TypeError);
+ await c.registerIdentity({name:'Acme OCR',actorType:'agent',consent:true});assert.deepEqual(p(),{name:'register_identity',arguments:{name:'Acme OCR',actorType:'agent',consent:true}});
 });
