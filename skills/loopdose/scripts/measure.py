@@ -1,0 +1,478 @@
+#!/usr/bin/env python3
+"""Offline first-value recipe: use the published SDK, not a second verifier."""
+import argparse
+import json
+import os
+import sys
+import uuid
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+from loopdose import build_receipt, validate_contract, verify_run
+
+SHARE_KIND = "loopdose.shareable-result/0.1"
+# Network use (MASTERPLAN D15): two separate permissions, asked once and saved; a run
+# without a saved decision never blocks and sends nothing. Documents, values, unit IDs,
+# paths and keys are never sent.
+ENDPOINT = os.environ.get("LOOPDOSE_ENDPOINT", "https://loopdose.com").rstrip("/")
+USAGE_CONSENT = "usage-stats/1"
+JOIN = ("Nothing was sent. To take part in references from other operators under the same rule, the operator can "
+        "allow it once: --consent usage=yes --consent receipts=yes (two separate permissions; change any time).")
+IDENTITY_NOTE = ("A pseudonymous Loopdose identity (no email, no password) was created so these receipts count as one "
+                 "contributor, and saved in {file}. Remove it and its receipts with --forget-identity.")
+SKILL_URL = "https://loopdose.com/skills/loopdose/SKILL.md?via=shared"
+SDK_RANGE = "loopdose>=0.5.2,<0.7"
+
+COMPONENTS = ("provider", "compute", "review", "correction", "other", "setup")
+
+
+def _costs(run):
+    """Cost components in micros. Accepts `costs` in currency units (0.02 = 2 cents)
+    or `costs_micros` as integers; a missing or null component stays unknown."""
+    if "costs" in run and "costs_micros" in run:
+        raise ValueError("Give costs or costs_micros, not both")
+    if "costs_micros" in run:
+        return run["costs_micros"]
+    raw = run.get("costs", {})
+    if not isinstance(raw, dict) or set(raw) - set(COMPONENTS):
+        raise ValueError("Unknown cost component")
+    out = {}
+    for k, v in raw.items():
+        if v is None:
+            out[k] = None
+        elif isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 or v != v:
+            raise ValueError("Costs must be non-negative numbers or null")
+        else:
+            out[k] = round(v * 1_000_000)
+    return out
+
+
+def _money(micros, currency):
+    return f"{micros / 1_000_000:.6f}".rstrip("0").rstrip(".") + " " + currency
+
+
+def summary(r):
+    """Plain-language lines for the operator; counts and money only, no unit data."""
+    lines = [f"Accepted {r['accepted']} of {r['attempted']} units"
+             f" ({r['acceptance_rate']:.0%}) under the fixed rule"
+             + (f", retries {r['retries']}" if r["retries"] else "") + "."]
+    if r["meets_minimum"] is not None:
+        lines.append("Meets the minimum acceptance rate." if r["meets_minimum"]
+                     else "Below the minimum acceptance rate.")
+    c, cur = r["cost_components_micros"], r["currency"]
+    if r["accepted"] == 0:
+        lines.append("No accepted result: cost per accepted result is not finite.")
+    elif r["cost_per_accepted_micros"] is not None:
+        lines.append("Full cost per accepted result: " + _money(r["cost_per_accepted_micros"], cur) + ".")
+    else:
+        missing = [k for k in COMPONENTS if c.get(k) is None]
+        if c.get("provider") is not None:
+            lines.append("Provider fees per accepted result: " + _money(c["provider"] // r["accepted"], cur)
+                         + " (lower bound, not the full cost).")
+        lines.append("Full cost unknown until these are known (0 if none): " + ", ".join(missing) + ".")
+    return lines
+
+
+def measure(run, *, demo=False):
+    contract = validate_contract(run["contract"])
+    items = run["items"]
+    if not isinstance(items, list) or not items:
+        raise ValueError("A nonempty reference batch is required")
+    sample = {}
+    fields = [f["name"] for f in contract["acceptance"]["fields"]]
+    for item in items:
+        uid = item["id"]
+        if not isinstance(uid, str) or not uid or uid in sample:
+            raise ValueError("Use one distinct, nonempty string ID per final unit")
+        ref = item["reference"]
+        sample[uid] = {k: ref[k] for k in fields}
+    # A missing/invalid reference is not proof of failure. All reference fields
+    # must verify against themselves, even if the contract allows partial matches.
+    checked = verify_run(contract, [
+        {"output": ref, "reference": ref} for ref in sample.values()
+    ])
+    if not all(all(i["fields"].values()) for i in checked["items"]):
+        raise ValueError("The reference sample must be valid and complete")
+    result = verify_run(contract, items)
+    receipt = build_receipt(
+        contract, result, run.get("capability", {"id": "own-workflow", "version": "1"}),
+        mode="synthetic_benchmark" if demo else "production_reported",
+        currency=run["currency"], costs=_costs(run), retries=run.get("retries", 0),
+    )
+    return receipt, sample
+
+
+def shareable(run, receipt):
+    """A minimized, portable result the operator may choose to share: the rule,
+    counts and cost scope, and how to repeat it. No unit IDs, values, references,
+    receipt ID or credentials. Review task and unit names before sharing."""
+    result = {k: v for k, v in receipt.items() if k != "receipt_id"}
+    return {
+        "kind": SHARE_KIND,
+        "contract": validate_contract(run["contract"]),
+        "result": result,
+        "summary": summary(receipt),
+        "reproduce": {
+            "skill": SKILL_URL, "sdk": SDK_RANGE,
+            "steps": ["Save this file locally.",
+                      "Prepare your own batch (references/input.md) without a contract.",
+                      "python3 scripts/measure.py --input your-run.json --rule this-file.json"],
+        },
+        "limits": ["Self-reported by the operator; not independently verified or certified.",
+                   "Another sample under the same rule is not a controlled comparison.",
+                   "Unknown cost components are not free."],
+    }
+
+
+def share_markdown(card):
+    r, c = card["result"], card["contract"]
+    rule = ", ".join(f["name"] + " (" + f["type"] + (", tolerance " + str(f["tolerance"]) if "tolerance" in f else "") + ")"
+                     for f in c["acceptance"]["fields"])
+    lines = ["# Cost per accepted result: " + c["task"], "",
+             "Unit: " + c["unit"] + ". Rule fixed before the run: " + c["acceptance"]["verifier"] + " on " + rule
+             + ("; minimum acceptance " + str(c["acceptance"]["min_acceptance_rate"]) if "min_acceptance_rate" in c["acceptance"] else "") + ".",
+             "Tool: " + r["capability"]["id"] + " " + r["capability"]["version"] + ". Date: " + r["date_utc"]
+             + ". Evidence: " + r["evidence_mode"] + ", " + r["provenance"] + ".", ""]
+    lines += ["- " + x for x in card["summary"]]
+    lines += ["", "Rule fingerprint: `" + r["contract_fingerprint"] + "`", "",
+              "## Repeat it on your own sample", ""]
+    lines += [f"{i}. {x}" for i, x in enumerate(card["reproduce"]["steps"], 1)]
+    lines += ["", "Recipe: " + card["reproduce"]["skill"] + " (Python SDK " + card["reproduce"]["sdk"] + ").", ""]
+    lines += ["- " + x for x in card["limits"]]
+    return "\n".join(lines) + "\n"
+
+
+def with_rule(run, card):
+    """Use a shared result's rule for one's own batch; it must be the same rule."""
+    if not isinstance(card, dict) or card.get("kind") != SHARE_KIND:
+        raise ValueError("Not a shareable Loopdose result")
+    if "contract" in run and validate_contract(run["contract"]) != validate_contract(card["contract"]):
+        raise ValueError("Your batch has a different contract")
+    return {**run, "contract": card["contract"]}
+
+
+def _config_file():
+    base = os.environ.get("LOOPDOSE_CONFIG_DIR") or os.path.join(
+        os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"), "loopdose")
+    return Path(base) / "consent.json"
+
+
+def load_consent():
+    try:
+        c = json.loads(_config_file().read_text(encoding="utf-8"))
+        return c if isinstance(c, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_consent(c):
+    f = _config_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(c, indent=2) + "\n", encoding="utf-8")
+    try:
+        f.chmod(0o600)
+    except OSError:
+        pass
+
+
+def _env_flag(name):
+    v = os.environ.get(name)
+    return None if v is None else v.strip().lower() in ("1", "true", "yes", "on")
+
+
+def environment():
+    if os.environ.get("CI"):
+        return "ci"
+    return "interactive" if sys.stdin.isatty() and sys.stderr.isatty() else "agent"
+
+
+def usage_allowed(c):
+    env = _env_flag("LOOPDOSE_USAGE_STATS")
+    return env if env is not None else c.get("usage_stats")
+
+
+def receipts_allowed(c, fingerprint):
+    env = _env_flag("LOOPDOSE_SHARE_RECEIPTS")
+    return env if env is not None else c.get("receipts", {}).get(fingerprint)
+
+
+def decide(c, usage=None, receipts=None, fingerprint=None):
+    """Record the operator's decision; a usage yes gets a random install ID (no other identity)."""
+    if usage is not None:
+        c["usage_stats"] = usage
+        if usage:
+            c.setdefault("install_id", str(uuid.uuid4()))
+        else:
+            c.pop("install_id", None)
+    if receipts is not None:
+        if not fingerprint:
+            raise ValueError("A receipts decision needs --input (it is saved per contract)")
+        c.setdefault("receipts", {})[fingerprint] = receipts
+    c["version"] = 1
+    return c
+
+
+def ask_once(c, fingerprint):
+    """Asked only in an interactive terminal, outside CI, when nothing is decided yet."""
+    if environment() != "interactive" or (usage_allowed(c) is not None and receipts_allowed(c, fingerprint) is not None):
+        return c
+    def yes(q):
+        print(q + " [y/N] ", end="", file=sys.stderr, flush=True)
+        return sys.stdin.readline().strip().lower() in ("y", "yes", "s", "si")
+    print("Loopdose can show how other operators score under this same rule, once at least three independent operators share.", file=sys.stderr)
+    u = yes("1/2 Send anonymous usage statistics (that a run happened, its environment and a random install ID; no data)?") \
+        if usage_allowed(c) is None else None
+    r = yes("2/2 Send this contract's minimized receipts (counts and costs only, under a pseudonymous identity created for you) to get those references?") \
+        if receipts_allowed(c, fingerprint) is None else None
+    print("Saved in " + str(_config_file()) + "; change it with --consent.", file=sys.stderr)
+    return decide(c, u, r, fingerprint)
+
+
+def _post(path, payload, headers=None):
+    req = Request(ENDPOINT + path, data=json.dumps(payload).encode(), method="POST",
+                  headers={"Content-Type": "application/json", "User-Agent": "loopdose-recipe/1", **(headers or {})})
+    with urlopen(req, timeout=5) as r:
+        return json.loads(r.read(1_000_000).decode("utf-8"))
+
+
+def send_usage(c):
+    """Silent and short: a failure never changes the run."""
+    try:
+        import loopdose
+        _post("/api/usage", {"consent": USAGE_CONSENT, "environment": environment(), "recipe": "skill",
+                             "version": getattr(loopdose, "__version__", "0")},
+              {"x-loopdose-analytics-id": c["install_id"]} if c.get("install_id") else None)
+        return "sent"
+    except Exception:
+        return "unavailable"
+
+
+def _identity_token(c):
+    return os.environ.get("LOOPDOSE_IDENTITY_TOKEN") or c.get("identity_token")
+
+
+def ensure_identity(c):
+    """With the receipts permission, one pseudonymous identity per operator so receipts are
+    attributable to one contributor. Never in CI, where each run would create another one:
+    there the operator passes LOOPDOSE_IDENTITY_TOKEN as a secret, or receipts stay anonymous."""
+    if _identity_token(c) or environment() == "ci":
+        return None
+    try:
+        from loopdose import Client
+        r = Client(endpoint=ENDPOINT + "/mcp", timeout=10, user_agent="loopdose-recipe/1").register_identity(
+            "operator-" + uuid.uuid4().hex[:8], "human" if environment() == "interactive" else "agent", consent=True)
+        c["identity_token"] = r["token"]
+        save_consent(c)
+        return IDENTITY_NOTE.format(file=_config_file())
+    except Exception:
+        return None
+
+
+def _delete_identity(token):
+    try:
+        req = Request(ENDPOINT + "/api/identity", method="DELETE",
+                      headers={"Authorization": "Bearer " + token, "User-Agent": "loopdose-recipe/1"})
+        with urlopen(req, timeout=10):
+            return True
+    except Exception:
+        return False
+
+
+def forget_identity(c):
+    """Receipts stop at once. The identity and its receipts are deleted on the service; if it
+    cannot be reached, the token is kept as pending and every later run retries until done."""
+    c["receipts"] = {k: False for k in c.get("receipts", {})}
+    token = c.pop("identity_token", None)
+    pending = [t for t in c.get("pending_forget", []) if t != token] + ([token] if token else [])
+    left = [t for t in pending if not _delete_identity(t)]
+    c["pending_forget"] = left
+    if not left:
+        c.pop("pending_forget")
+    save_consent(c)
+    if not pending:
+        return "no identity saved"
+    return "pending: the service could not be reached; every run retries the deletion" if left else \
+        "deleted with its receipts; receipts permission set to no"
+
+
+def retry_pending_forget(c):
+    if not c.get("pending_forget"):
+        return
+    left = [t for t in c["pending_forget"] if not _delete_identity(t)]
+    if left:
+        c["pending_forget"] = left
+    else:
+        c.pop("pending_forget")
+    save_consent(c)
+
+
+def send_receipt(receipt, token=None):
+    try:
+        from loopdose import Client
+        r = Client(endpoint=ENDPOINT + "/mcp", timeout=10, user_agent="loopdose-recipe/1",
+                   identity_token=token).submit_receipt(receipt, consent=True)
+        return {"receipt": "sent" + (" (pseudonymous identity)" if token else " (anonymous)"),
+                "position": r.get("position"), "decision": r.get("decision")}
+    except Exception:
+        return {"receipt": "kept local", "note": "Not accepted or unreachable; only a capability Loopdose lists can be reported."}
+
+
+def public_context(contract):
+    """Our public benchmarks for the same unit, downloaded and matched here: nothing about
+    the operator is sent. Context, not proof: different sample, possibly another rule."""
+    req = Request(ENDPOINT + "/api/outcomes", headers={"User-Agent": "loopdose-recipe/1"})
+    with urlopen(req, timeout=10) as r:
+        data = json.loads(r.read(8_000_000).decode("utf-8"))
+    mine = sorted(f["name"] for f in contract["acceptance"]["fields"])
+    out = []
+    for b in data.get("comparisons", []):
+        bc = b.get("contract") or {}
+        if bc.get("unit") != contract["unit"]:
+            continue
+        same = validate_contract(bc)["acceptance"] == contract["acceptance"]
+        out.append({"benchmark": b["id"], "title": b.get("title"), "synthetic": (b.get("dataset") or {}).get("synthetic"),
+                    "units": (b.get("dataset") or {}).get("units"),
+                    "rule": "same rule" if same else "same unit, other rule: " + ", ".join(sorted(f["name"] for f in bc["acceptance"]["fields"])),
+                    "measured": [{"capability_id": x["capability_id"], "acceptance_rate": x.get("acceptance_rate"),
+                                  "cost_per_accepted_result": x.get("cost_per_accepted_result")}
+                                 for x in b.get("candidates", []) if x.get("status") == "measured"]})
+    return {"your_rule_fields": mine, "benchmarks": out,
+            "note": "Context, not a controlled comparison: another sample" + ("" if out else "; no public benchmark for this unit yet")
+                    + ". Benchmark costs count provider fees only unless stated."}
+
+
+def compare(first, second, *, demo=False):
+    a, sa = measure(first, demo=demo)
+    b, sb = measure(second, demo=demo)
+    if (a["contract_fingerprint"] != b["contract_fingerprint"] or
+            a["currency"] != b["currency"] or
+            json.dumps(sa, sort_keys=True) != json.dumps(sb, sort_keys=True)):
+        raise ValueError("Contract, reference sample or currency differs")
+    ac, bc = a["cost_per_accepted_micros"], b["cost_per_accepted_micros"]
+    return {
+        "baseline": a, "candidate": b,
+        "change_in_accepted_units": b["accepted"] - a["accepted"],
+        "change_in_cost_per_accepted_micros": (
+            None if ac is None or bc is None else bc - ac
+        ),
+        "summary": ["Baseline: " + " ".join(summary(a)), "Candidate: " + " ".join(summary(b))],
+        "note": "Sample difference only; not a projected saving or independent verification."
+    }
+
+
+def demo_runs():
+    contract = {
+        "task": "Extract invoice totals", "unit": "invoice",
+        "acceptance": {"verifier": "field_match", "fields": [{"name": "total", "type": "number"}]}
+    }
+    a = {
+        "contract": contract, "capability": {"id": "demo-local", "version": "1"},
+        "currency": "EUR", "retries": 0, "costs_micros": {"provider": 20000},
+        "items": [
+            {"id": "1", "reference": {"total": 12}, "output": {"total": 12}},
+            {"id": "2", "reference": {"total": 18}, "output": {}},
+        ],
+    }
+    b = {
+        **a, "capability": {"id": "demo-local", "version": "2"},
+        "costs_micros": {"provider": 30000},
+        "items": [dict(i, output=i["reference"]) for i in a["items"]],
+    }
+    return a, b
+
+
+def load(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--demo", action="store_true", help="Fictional local example; never submit")
+    source.add_argument("--input", type=Path, help="Existing local batch as JSON")
+    parser.add_argument("--candidate", type=Path, help="Optional same-sample local batch")
+    parser.add_argument("--share", type=Path, help="Write a minimized shareable result (.json and .md) here")
+    parser.add_argument("--rule", type=Path, help="Use the rule of a shared result for your own batch")
+    parser.add_argument("--compare", action="store_true", help="Download our public benchmarks and match them here (sends nothing about you)")
+    parser.add_argument("--consent", action="append", default=[], metavar="usage=yes|no or receipts=yes|no",
+                        help="Save a decision once; receipts are saved per contract")
+    parser.add_argument("--forget-identity", action="store_true", help="Delete the pseudonymous identity and its receipts")
+    args = parser.parse_args()
+    if args.demo and (args.candidate or args.share or args.rule):
+        parser.error("--demo cannot be combined with --candidate, --share or --rule")
+    if args.candidate and args.share:
+        parser.error("--share takes a single batch")
+    if args.demo and args.consent:
+        parser.error("--demo never sends anything")
+    if args.forget_identity:
+        print(json.dumps({"identity": forget_identity(load_consent())}))
+        return 0
+    if not (args.demo or args.input):
+        parser.error("one of --demo or --input is required")
+    choices = {}
+    for item in args.consent:
+        k, _, v = item.partition("=")
+        if k not in ("usage", "receipts") or v not in ("yes", "no"):
+            parser.error("--consent takes usage=yes|no or receipts=yes|no")
+        choices[k] = v == "yes"
+    try:
+        if args.demo:
+            result = compare(*demo_runs(), demo=True)
+            result["warning"] = "FICTIONAL DEMO: do not submit or treat as commercial evidence."
+        else:
+            first = load(args.input)
+            shared = load(args.rule) if args.rule else None
+            if shared:
+                first = with_rule(first, shared)
+            if args.candidate:
+                second = load(args.candidate)
+                result = compare(first, with_rule(second, shared) if shared else second)
+            else:
+                receipt, _ = measure(first)
+                result = {"summary": summary(receipt), "receipt": receipt}
+                fp = receipt["contract_fingerprint"]
+                c = load_consent()
+                retry_pending_forget(c)
+                if choices:
+                    c = decide(c, choices.get("usage"), choices.get("receipts"), fp)
+                    save_consent(c)
+                else:
+                    before = json.dumps(c, sort_keys=True)
+                    c = ask_once(c, fp)
+                    if json.dumps(c, sort_keys=True) != before:
+                        save_consent(c)
+                network = {}
+                if usage_allowed(c):
+                    network["usage_stats"] = send_usage(c)
+                if receipts_allowed(c, fp):
+                    note = ensure_identity(c)
+                    network.update(send_receipt(receipt, _identity_token(c)))
+                    if note:
+                        network["identity"] = note
+                if args.compare:
+                    try:
+                        result["public_context"] = public_context(validate_contract(first["contract"]))
+                    except Exception:
+                        result["public_context"] = {"status": "unavailable"}
+                result["loopdose_network"] = network or {"sent": "nothing", "how_to_join": JOIN}
+                if shared:
+                    if receipt["contract_fingerprint"] != shared["result"]["contract_fingerprint"]:
+                        raise ValueError("Shared result fingerprint does not match its rule")
+                    result["shared_result"] = {"summary": shared["summary"],
+                                               "note": "Same rule, different samples: not a controlled comparison."}
+                if args.share:
+                    card = shareable(first, receipt)
+                    base = args.share.with_suffix("")
+                    base.with_suffix(".json").write_text(json.dumps(card, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+                    base.with_suffix(".md").write_text(share_markdown(card), encoding="utf-8")
+                    result["shared_files"] = [base.with_suffix(".json").name, base.with_suffix(".md").name]
+        print(json.dumps(result, indent=2, allow_nan=False))
+    except (ValueError, KeyError, TypeError, OSError, AttributeError):
+        # Do not echo paths, values, malformed keys or other private input.
+        print("Invalid local batch, cost, contract or reference sample; see references/input.md.", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

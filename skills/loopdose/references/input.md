@@ -1,0 +1,45 @@
+# Local batch input
+
+Save a private JSON file with this structure. All figures below are illustrative.
+Use a contract fixed before the run (or the one `choose_tool` returned), genuine
+references and the final output of each unit (unique local ID). Include failures as
+empty output objects rather than dropping them. `costs` are in units of the selected
+currency (0.02 = 2 cents), summed across the entire batch, including failures and
+retries; declare 0 only if actually known and use null or omit any unknown component.
+Integer millionths in `costs_micros` are still accepted instead, never both.
+`capability` and `retries` are optional (defaults: own-workflow version 1, 0 retries).
+Do not put personal identifiers in capability IDs, versions, task names or units.
+
+```json
+{
+  "contract": {
+    "task": "Extract invoice totals",
+    "unit": "invoice",
+    "acceptance": {
+      "verifier": "field_match",
+      "fields": [{"name": "total", "type": "number", "tolerance": 0.01}],
+      "min_acceptance_rate": 0.95
+    }
+  },
+  "capability": {"id": "local-example", "version": "1"},
+  "currency": "EUR",
+  "items": [
+    {"id": "1", "reference": {"total": 12}, "output": {"total": 12}},
+    {"id": "2", "reference": {"total": 18}, "output": {}}
+  ],
+  "retries": 0,
+  "costs": {
+    "provider": 0.02, "compute": null, "review": null,
+    "correction": null, "other": null, "setup": null
+  }
+}
+```
+
+The script returns a plain-language `summary` and the existing SDK receipt and, when comparing two batches,
+observed acceptance and (only if complete) cost differences. It validates matching
+reference samples in memory; no reference hashes or unit values are returned.
+The output is local and not submitted. Save it only where authorized.
+A candidate with changed unit IDs, references, contract or currency is not a
+comparison under this recipe. Different input versions and nonreplicated results
+are not controlled evidence even if their references match; use the same inputs,
+conditions and cost accounting to interpret any difference.
