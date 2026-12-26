@@ -1,4 +1,5 @@
 import asyncio
+import json
 import unittest
 
 import loopdose
@@ -246,3 +247,107 @@ class DetectorTest(unittest.TestCase):
         self.assertNotIn("secret", str(t.records()) + str(t.report()))
         for r in t.records():
             self.assertFalse(any(len(str(v)) == 64 for v in r.values()))  # no input hash in records
+
+
+class Flaky:
+    """Fails on the first call for each document, then answers."""
+    def __init__(self):
+        self.seen = set()
+
+    def process(self, document):
+        if document not in self.seen:
+            self.seen.add(document)
+            raise TimeoutError("provider timeout for secret-doc")
+        return {"text": "TOTAL 10.00 secret-body"}
+
+
+class FlakyClient:
+    def __init__(self):
+        self.ocr = Flaky()
+
+
+class OperatorReportTest(unittest.TestCase):
+    def test_report_and_receipt_agree_on_the_judged_scope(self):
+        t = trace(Client(), "mistral", contract=C, cost_per_call=0.01, capability="mistral-ocr")
+        for d in ("a", "b", "c"):
+            t.client.ocr.process(d)
+        t.verify(1, {"total": 10}, {"total": 10})
+        t.verify(2, {"total": 9}, {"total": 10})
+        r, rc = t.report(), t.receipt()
+        self.assertEqual((r["spend_micros"], r["unjudged"], r["cost_per_accepted_micros"]), (30000, 1, None))
+        self.assertEqual(r["receipt_scope"], {"units": 2, "retries": 0, "accepted": 1,
+                                             "provider_cost_micros": 20000, "excluded_calls": 1})
+        self.assertEqual((rc["attempted"], rc["accepted"], rc["retries"], rc["cost_components_micros"]["provider"]),
+                         (2, 1, 0, 20000))
+        self.assertIn("1 unjudged call(s) are left out of the receipt", r["note"])
+
+    def test_a_retry_is_one_unit_with_both_costs(self):
+        t = trace(Client(), "mistral", contract=C, cost_per_call=0.01, capability="mistral-ocr")
+        t.client.ocr.process("a")
+        t.client.ocr.process("a")  # retry of the same input
+        t.verify(2, {"total": 10}, {"total": 10})
+        r, rc = t.report(), t.receipt()
+        self.assertEqual((r["calls"], r["units"], r["retries"], r["acceptance"]), (2, 1, 1, {"explicit": 1, "inferred": 1}))
+        self.assertEqual(t.records()[0]["signal"], "retry")
+        self.assertEqual((rc["attempted"], rc["retries"], rc["accepted"], rc["cost_components_micros"]["provider"]),
+                         (1, 1, 1, 20000))
+        self.assertEqual(r["cost_per_accepted_micros"], 20000)
+
+    def test_retry_after_an_error(self):
+        t = trace(FlakyClient(), "mistral", contract=C, cost_per_call=0.01, capability="mistral-ocr")
+        with self.assertRaises(TimeoutError):
+            t.client.ocr.process("doc")
+        t.client.ocr.process("doc")
+        t.verify(2, {"total": 10}, {"total": 10})
+        rc = t.receipt()
+        self.assertEqual((rc["attempted"], rc["retries"], rc["accepted"], rc["cost_components_micros"]["provider"]),
+                         (1, 1, 1, 20000))
+        self.assertEqual(t.report()["errors"], 1)
+
+    def test_switch_is_not_a_retry(self):
+        s = loopdose.TraceSession()
+        a = trace(Client(), "mistral", contract=C, session=s, cost_per_call=0.01, capability="mistral-ocr")
+        b = trace(Client(), "azure", contract=C, session=s, cost_per_call=0.02, capability="azure-di")
+        a.client.ocr.process("doc")
+        b.client.ocr.process("doc")
+        self.assertEqual((a.last["signal"], a.last["superseded_by"]), ("switch", None))
+        self.assertEqual((a.receipt()["attempted"], a.receipt()["retries"], a.receipt()["accepted"]), (1, 0, 0))
+
+    def test_rerun_of_an_accepted_unit_is_a_new_run(self):
+        t = trace(Client(), "mistral", contract=C, cost_per_call=0.01, capability="mistral-ocr")
+        t.client.ocr.process("a")
+        t.mark(1, True)
+        t.client.ocr.process("a")
+        t.mark(2, True)
+        self.assertEqual((t.report()["retries"], t.receipt()["attempted"]), (0, 2))
+
+    def test_fees_only_cost_is_labelled_a_lower_bound(self):
+        t = trace(Client(), "mistral", contract=C, cost_per_call=0.001, judge=lambda res: True)
+        t.client.ocr.process("doc")
+        r = t.report()
+        self.assertEqual((r["cost_basis"], r["cost_per_accepted_is_lower_bound"]), ("provider_fees_only", True))
+        self.assertIn("lower bound", r["note"])
+        self.assertIsNone(trace(Client(), "mistral").report()["cost_basis"])
+
+    def test_exports_hold_no_content(self):
+        t = trace(Client(), "mistral", contract=C, cost_per_call=0.001, capability="mistral-ocr",
+                  decision_id="3f2b9c1e-0000-4000-8000-000000000001")
+        t.client.ocr.process("secret-doc")
+        t.verify(1, {"total": 10}, {"total": 10})
+        with self.assertRaises(TimeoutError):
+            t.client.ocr.process("bad")
+        md, cs, js = t.export("md"), t.export("csv"), t.export("json")
+        for text in (md, cs, js):
+            for s in ("secret", "TOTAL", "Extract the total", "bad"):
+                self.assertNotIn(s, text)
+        self.assertIn("| Decision | 3f2b9c1e-0000-4000-8000-000000000001 |", md)
+        self.assertIn("field_match on total", md)
+        self.assertEqual(cs.splitlines()[0].split(",")[:3], ["call", "method", "provider"])
+        self.assertEqual(len(cs.splitlines()), 3)
+        self.assertEqual(json.loads(js)["rule"], {"verifier": "field_match", "fields": ["total"], "min_acceptance_rate": None})
+        with self.assertRaises(ContractError):
+            t.export("xml")
+
+    def test_decision_id_must_be_an_id(self):
+        with self.assertRaises(ContractError):
+            trace(Client(), "mistral", decision_id="not an id!")

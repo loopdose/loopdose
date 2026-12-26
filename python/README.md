@@ -89,19 +89,30 @@ res = t.client.ocr.process(model="mistral-ocr-latest", document=doc)   # same cl
 t.verify(t.last, output=my_fields(res), reference=known_values)       # field_match under your rule
 # or t.mark(t.last, accepted=True) when you know the result was used, or judge=fn(result) at trace time
 
-print(t.report())   # calls, errors, accepted, rejected, spend, spend on rejected, cost per accepted
+print(t.report())   # calls, units, retries, errors, accepted, rejected, spend, spend on rejected, cost per accepted
 print(t.report(snapshot=choose_tool_snapshot)["alternative"])   # a cheaper measured option, only from a snapshot you have
+open("loopdose-report.md", "w").write(t.export("md"))   # or "json"; "csv" gives one row per call
 ```
+
+**Operator report.** `report()` says what was bought (provider, capability, optional `decision_id` from
+`choose_tool`), under which rule (verifier, field names, minimum), whether it passed, what it cost, how many
+verdicts were explicit or inferred, and the alternative if you pass a snapshot. `export("json" | "md" | "csv")`
+turns it into a file you can keep or hand to an auditor. It holds counts, costs and verdicts only: no inputs,
+outputs, task text or secrets. The cost the tracer knows is the provider fee, so `cost_basis` is
+`provider_fees_only` and cost per accepted is a lower bound, not the full cost.
 
 **Implicit signals.** When the same input goes to the same provider again (a retry), or to another
 provider traced with the same `loopdose.TraceSession()` (a switch), the earlier call is recorded as rejected
-and marked `inferred`. `t.corrected(call)` records that a person had to fix the result. An inferred verdict
+and marked `inferred`. A retry is not a new unit: the earlier call counts as a retry and its cost stays in
+that unit's cost. Running an accepted unit again is a new run, not a retry. `t.corrected(call)` records that a person had to fix the result. An inferred verdict
 never replaces one you gave. Turn the detector off with `infer=False`. The input fingerprint used for this
 stays in memory and is never written to records, reports, receipts or spans.
 
 An error always counts as a rejected result. Cost per accepted is given only when every cost is known
 and every call has a verdict. Each call gets one verdict. `t.receipt(version=...)` builds an Outcome
-Receipt from the judged calls, and sharing it with Loopdose is a separate step you take yourself.
+Receipt with one unit per judged final call, its retries and the cost of all of them; unjudged calls are left
+out, and `report()["receipt_scope"]` shows exactly what the receipt covers. Sharing it with Loopdose is a
+separate step you take yourself.
 
 **OpenTelemetry.** Pass your tracer (`tracer=...`) or `otel=True` with `opentelemetry-api` installed. Each
 call becomes a span in your own pipeline, and each verdict becomes a standard `gen_ai.evaluation.result`
