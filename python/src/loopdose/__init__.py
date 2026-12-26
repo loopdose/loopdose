@@ -15,7 +15,7 @@ from .trace import TraceSession, Tracer, evaluation_name, trace  # noqa: F401
 from .verify import (CONTRACT_VERSION, ContractError, cost_per_accepted, norm_date, norm_id,  # noqa: F401
                      norm_number, norm_text, validate_contract, verify_run)
 
-__version__ = "0.5.2"
+__version__ = "0.6.0"
 DEFAULT_ENDPOINT = "https://loopdose.com/mcp"
 
 
@@ -55,7 +55,7 @@ def _decision_args(task, contract, volume, max_cost_per_result, currency, min_ac
 
 class Client:
     def __init__(self, endpoint=DEFAULT_ENDPOINT, timeout=10,
-                 user_agent="Loopdose-MCP-SDK/0.5.2", opener=None, identity_token=None):
+                 user_agent="Loopdose-MCP-SDK/0.6.0", opener=None, identity_token=None):
         url = urlsplit(endpoint)
         if (not url.hostname or url.username or url.password or url.query or url.fragment
                 or not (url.scheme == "https" or (url.scheme == "http" and

@@ -2,7 +2,7 @@ import {validateContract} from './contract.js';
 export {validateContract,taskContractSchema,CONTRACT_VERSION} from './contract.js';
 export {verifyRun,costPerAccepted,normNumber,normDate,normId,normText} from './verify.js';
 export {buildReceipt,contractFingerprint,outcomeReceiptSchema,RECEIPT_VERSION} from './receipt.js';
-export const VERSION='0.2.1';
+export const VERSION='0.3.0';
 const DEFAULT = 'https://loopdose.com/mcp';
 export class LoopdoseError extends Error {
   constructor(message) { super(message); this.name = 'LoopdoseError'; }
@@ -20,7 +20,7 @@ function decisionArgs(args={}) {
 }
 const shortId=(v,label)=>{if(typeof v!=='string'||!v||v.length>80)throw new TypeError('Invalid '+label);return v;};
 export class LoopdoseClient {
-  constructor({endpoint=DEFAULT,timeoutMs=10000,fetchImpl=globalThis.fetch,userAgent='Loopdose-MCP-SDK/0.2.1',identityToken=null} = {}) {
+  constructor({endpoint=DEFAULT,timeoutMs=10000,fetchImpl=globalThis.fetch,userAgent='Loopdose-MCP-SDK/0.3.0',identityToken=null} = {}) {
     const url=new URL(endpoint);
     if(url.username||url.password||url.search||url.hash||!(url.protocol==='https:'||(url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname))))throw new TypeError('Use an HTTPS MCP endpoint or local HTTP endpoint');
     if(!Number.isInteger(timeoutMs)||timeoutMs<100||timeoutMs>120000)throw new TypeError('Invalid timeout');
