@@ -285,6 +285,9 @@ class Tracer:
         }
         if snapshot is not None:
             out["alternative"] = _alternative(snapshot, per_acc, self.currency, self.capability)
+            if out["alternative"] is None:
+                out["alternative_note"] = ("No cheaper option is named: none in the snapshot has a full measured cost "
+                                           "in your currency (fees-only costs leave out compute and review).")
         return out
 
     def receipt(self, capability=None, version="custom"):
@@ -315,6 +318,11 @@ def _alternative(snapshot, ours, currency, capability):
             continue
         if o.get("currency") != currency or not isinstance(o.get("cost"), (int, float)):
             continue
+        # Only a full cost can be called cheaper. A fees-only cost (a free tool still
+        # costs compute and review) or a snapshot without a basis is never offered.
+        basis = o.get("cost_basis")
+        if not isinstance(basis, str) or not basis or "fees only" in basis.lower():
+            continue
         micros = round(o["cost"] * 1_000_000)
         if ours is not None and micros >= ours:
             continue
@@ -322,6 +330,7 @@ def _alternative(snapshot, ours, currency, capability):
             best = {"capability_id": o["capability_id"], "benchmark": o.get("benchmark"),
                     "acceptance_rate": o.get("acceptance_rate"), "cost_per_accepted_micros": micros,
                     "as_of": snapshot.get("as_of"),
+                    "cost_basis": o.get("cost_basis"),
                     "basis": "published measurement under that benchmark's rule; check it matches yours with check_contract"}
     return best
 

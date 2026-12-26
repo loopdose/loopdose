@@ -63,7 +63,7 @@ print("best:", report["best"], "-", report["best_basis"])
 
 You get, per provider: accept rate under your rule, per-field match rates, provider and total cost,
 cost per accepted result, latency and any errors (a failed call counts as a rejected document).
-Optionally share only the counts and costs with `Client().submit_outcome_receipt(...)` using
+Optionally share only the counts and costs with `Client().submit_receipt(receipt, consent=True)` using
 `result["receipt"]`, and get your position next to published measurements.
 
 The built-in provider runners are experimental: written against each provider's public API documentation
