@@ -13,7 +13,8 @@ One span per recorded provider call, in the operator's own OpenTelemetry pipelin
 | Call span | name | the method called, e.g. `ocr.process` |
 | Call span | `gen_ai.provider.name` | provider given by the operator, e.g. `mistral` |
 | Call span | `loopdose.method` | same as the span name |
-| Call span | `loopdose.cost_micros`, `loopdose.currency` | the cost of the call in millionths of EUR or USD, when known |
+| Call span | `loopdose.cost_micros`, `loopdose.currency` | the cost of the call in millionths of USD (default) or EUR, when known |
+| Call span | `gen_ai.usage.cost` | the same cost in dollars, only when the currency is USD; Langfuse and Braintrust show it as the call's cost |
 | Call span | `error.type` | exception class, when the call failed (never the message) |
 | Event `gen_ai.evaluation.result` | `gen_ai.evaluation.name` | `loopdose.contract.` + the first 12 hex characters of the contract fingerprint |
 | Event | `gen_ai.evaluation.score.value` | `1.0` accepted, `0.0` rejected |

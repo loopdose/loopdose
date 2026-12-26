@@ -72,6 +72,10 @@ differ from invoice number, date and total. Check each provider's terms before p
 
 ## Trace the calls you already make (new in 0.4.0)
 
+Costs are in USD unless you pass `currency="EUR"` (the default was EUR before 0.5.0). With USD, spans also carry
+`gen_ai.usage.cost` in dollars, which Langfuse and Braintrust show as the call's cost.
+
+
 `trace` wraps the provider client you already use. Each call records its method, latency, error class, cost
 and a verdict under your contract. It never records arguments, documents, outputs or error messages. The
 report stays local, and it is useful from the first call.

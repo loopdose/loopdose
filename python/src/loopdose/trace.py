@@ -3,7 +3,7 @@ result passed your rule. Metadata only, on your machine.
 
     import loopdose
     t = loopdose.trace(mistral_client, provider="mistral", contract=contract,
-                       cost_per_call=0.001, currency="EUR", methods=["ocr.process"])
+                       cost_per_call=0.001, currency="USD", methods=["ocr.process"])
     res = t.client.ocr.process(...)          # same client, same calls
     t.verify(t.last, output={...}, reference={...})   # field_match under your contract
     print(t.report())                         # spend, what failed the rule, cost per accepted
@@ -93,7 +93,7 @@ class _Node:
 
 class Tracer:
     def __init__(self, client, provider, contract=None, capability=None, cost_per_call=None, cost=None,
-                 currency="EUR", methods=None, judge=None, tracer=None, otel=False, session=None,
+                 currency="USD", methods=None, judge=None, tracer=None, otel=False, session=None,
                  infer=True):
         if not isinstance(provider, str) or not 0 < len(provider) <= 80:
             raise ContractError("provider is required, e.g. 'mistral'")
@@ -179,6 +179,9 @@ class Tracer:
             if rec["cost_micros"] is not None:
                 span.set_attribute("loopdose.cost_micros", rec["cost_micros"])
                 span.set_attribute("loopdose.currency", self.currency)
+                if self.currency == "USD":
+                    # Langfuse and Braintrust read this as dollars; never set it for another currency.
+                    span.set_attribute("gen_ai.usage.cost", rec["cost_micros"] / 1e6)
             if err is not None:
                 span.set_attribute("error.type", rec["error_type"])
             if rec["accepted"] is not None:

@@ -35,7 +35,7 @@ def contract_fingerprint(contract):
     return "sha256:" + hashlib.sha256(_canonical(validate_contract(contract)).encode("utf-8")).hexdigest()
 
 
-def build_receipt(contract, verification, capability, mode="synthetic_benchmark", currency="EUR",
+def build_receipt(contract, verification, capability, mode="synthetic_benchmark", currency="USD",
                   costs=None, retries=0, latency_ms=None, date=None):
     """verification: the result of verify_run on the final attempt of every unit."""
     c = validate_contract(contract)
