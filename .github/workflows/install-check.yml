@@ -1,0 +1,78 @@
+name: Clean install check (PyPI, npm, Agent Skill)
+# A fresh machine installs the published packages and the Agent Skill exactly as an
+# operator would, after each publication and once a day, and times each step. Calls to
+# loopdose.com are read-only and marked as own traffic, so they never count as adoption.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_run:
+    workflows: ['Publish Python package to PyPI', 'Publish JavaScript package to npm']
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UA: Loopdose-operator-smoke-test/1.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Versions in this repository
+        id: v
+        run: |
+          echo "py=$(sed -n 's/^version = "\(.*\)"/\1/p' python/pyproject.toml)" >> "$GITHUB_OUTPUT"
+          echo "js=$(node -p "require('./js/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Python SDK from PyPI in a clean environment
+        run: |
+          cd "$RUNNER_TEMP"
+          start=$(date +%s)
+          for i in $(seq 1 20); do python -m pip index versions loopdose 2>/dev/null | grep -q "${{ steps.v.outputs.py }}" && break; sleep 15; done
+          python -m venv clean && clean/bin/pip install -q "loopdose==${{ steps.v.outputs.py }}"
+          clean/bin/python - <<'PY'
+          import os, loopdose
+          from loopdose import Client
+          assert loopdose.__version__ == "${{ steps.v.outputs.py }}", loopdose.__version__
+          a = Client(endpoint="https://loopdose.com/mcp/read", user_agent=os.environ["UA"]).choose_tool("extract invoice totals", volume=1000, max_cost_per_result=0.01, currency="USD")
+          assert a.get("verdict") and a.get("next"), a
+          print("choose_tool:", a["verdict"])
+          PY
+          echo "| PyPI install + choose_tool | $(( $(date +%s) - start )) s |" >> "$RUNNER_TEMP/times.md"
+      - name: JavaScript SDK from npm in a clean folder
+        run: |
+          mkdir -p "$RUNNER_TEMP/npm" && cd "$RUNNER_TEMP/npm"
+          start=$(date +%s)
+          for i in $(seq 1 20); do npm view "loopdose@${{ steps.v.outputs.js }}" version >/dev/null 2>&1 && break; sleep 15; done
+          npm init -y >/dev/null && npm install -s "loopdose@${{ steps.v.outputs.js }}"
+          node --input-type=module -e "
+          import {LoopdoseClient, VERSION} from 'loopdose';
+          if (VERSION !== '${{ steps.v.outputs.js }}') throw new Error('version ' + VERSION);
+          const a = await new LoopdoseClient({endpoint: 'https://loopdose.com/mcp/read', userAgent: process.env.UA}).chooseTool({task: 'extract invoice totals'});
+          if (!a.verdict || !a.next) throw new Error('no verdict');
+          console.log('chooseTool:', a.verdict);"
+          echo "| npm install + chooseTool | $(( $(date +%s) - start )) s |" >> "$RUNNER_TEMP/times.md"
+      - name: Agent Skill as served, run with the PyPI SDK
+        run: |
+          start=$(date +%s)
+          mkdir -p "$RUNNER_TEMP/skill/scripts" "$RUNNER_TEMP/skill/references"
+          for f in SKILL.md scripts/measure.py references/input.md; do
+            curl -fsS -A "$UA" -o "$RUNNER_TEMP/skill/$f" "https://loopdose.com/skills/loopdose/$f"
+            cmp "$RUNNER_TEMP/skill/$f" "skills/loopdose/$f" || { echo "::error::loopdose.com serves a different $f than skills/loopdose in this repo"; exit 1; }
+          done
+          cd "$RUNNER_TEMP/skill"
+          LOOPDOSE_CONFIG_DIR="$RUNNER_TEMP/cfg" "$RUNNER_TEMP/clean/bin/python" scripts/measure.py --demo </dev/null > demo.json
+          python -c "import json; d=json.load(open('demo.json')); assert d['summary'], d; print(d['summary'][0])"
+          echo "| Skill download + demo | $(( $(date +%s) - start )) s |" >> "$RUNNER_TEMP/times.md"
+      - name: Times
+        if: always()
+        run: |
+          { echo "| Step | Time |"; echo "| --- | --- |"; cat "$RUNNER_TEMP/times.md" 2>/dev/null; } >> "$GITHUB_STEP_SUMMARY"
