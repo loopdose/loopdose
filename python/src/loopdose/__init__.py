@@ -15,7 +15,7 @@ from .trace import TraceSession, Tracer, evaluation_name, trace  # noqa: F401
 from .verify import (CONTRACT_VERSION, ContractError, cost_per_accepted, norm_date, norm_id,  # noqa: F401
                      norm_number, norm_text, validate_contract, verify_run)
 
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 DEFAULT_ENDPOINT = "https://loopdose.com/mcp"
 
 
@@ -30,7 +30,7 @@ class _NoRedirect(HTTPRedirectHandler):
 
 class Client:
     def __init__(self, endpoint=DEFAULT_ENDPOINT, timeout=10,
-                 user_agent="Loopdose-MCP-SDK/0.5.1", opener=None, identity_token=None):
+                 user_agent="Loopdose-MCP-SDK/0.5.2", opener=None, identity_token=None):
         url = urlsplit(endpoint)
         if (not url.hostname or url.username or url.password or url.query or url.fragment
                 or not (url.scheme == "https" or (url.scheme == "http" and
