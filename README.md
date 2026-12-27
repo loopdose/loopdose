@@ -23,6 +23,14 @@ Both SDKs call every public tool of the MCP server at https://loopdose.com/mcp: 
 
 **Agent Skill:** [`skills/loopdose`](skills/loopdose/SKILL.md) measures the cost per accepted result of your own batch on your machine, without an account, and its tests run here against the SDK.
 
+To install the Skill for an agent in a project you actually use, review the [Skill instructions](skills/loopdose/SKILL.md) first, then run:
+
+```sh
+npx skills add loopdose/loopdose --skill loopdose
+```
+
+Choose only the agent(s) you want to use. The Skill uses the published Python SDK for local measurement; no Loopdose account or provider keys are required for the local demo. The `skills` CLI offers optional installation telemetry; to opt out, prefix the command with `DISABLE_TELEMETRY=1`. For the local recipe and consent controls, see the [Skill instructions](skills/loopdose/SKILL.md).
+
 Records are source-linked and pricing fields can be unknown. The index documents attributes and does not rank providers.
 
 MIT licensed.
