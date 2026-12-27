@@ -34,6 +34,8 @@ Use the public Streamable HTTP endpoint `https://loopdose.com/mcp/read` for disc
 
 Merge any configuration into your existing file rather than replacing other servers. The installer links open a client for review; they are not marketplace listings or automatic installs. Start with `choose_tool` on a non-sensitive task; use the local Skill below for measuring your own documents. See the [developer documentation](https://loopdose.com/v2/developers) and [official MCP registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/com.loopdose%2Floopdose/versions/latest).
 
+**Public directory checks:** [MCPtry](https://mcptry.com/servers/com.loopdose/loopdose) and [Glama](https://glama.ai/mcp/connectors/com.loopdose/loopdose) list the full server with verified maintainer/domain ownership and their own health and tool checks. These are third-party checks, not a comprehensive security audit. For least privilege, use `/mcp/read` above. The full `/mcp` includes optional write tools; `cancel_request` closes only the caller's own quote request and requires its cancellation key or the owner's identity token. `search_capabilities` is free to call: it returns information about third-party paid services, not paid execution or payment authorization.
+
 **Agent Skill:** [`skills/loopdose`](skills/loopdose/SKILL.md) measures the cost per accepted result of your own batch on your machine, without an account, and its tests run here against the SDK.
 
 To install the Skill for an agent in a project you actually use, review the [Skill instructions](skills/loopdose/SKILL.md) first, then run:
