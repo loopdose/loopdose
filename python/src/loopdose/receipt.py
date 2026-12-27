@@ -13,6 +13,8 @@ from .verify import ContractError, validate_contract
 
 RECEIPT_VERSION = "loopdose.receipt/0.1"
 COST_KEYS = ("provider", "compute", "review", "correction", "other", "setup")
+# Why a receipt replaces an earlier one of the same sender (same as receipt.mjs).
+CORRECTION_REASONS = ("late_error", "cost_correction", "count_correction", "other")
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]{0,79}$")
 
 
@@ -36,7 +38,7 @@ def contract_fingerprint(contract):
 
 
 def build_receipt(contract, verification, capability, mode="synthetic_benchmark", currency="USD",
-                  costs=None, retries=0, latency_ms=None, date=None):
+                  costs=None, retries=0, latency_ms=None, date=None, corrects=None):
     """verification: the result of verify_run on the final attempt of every unit."""
     c = validate_contract(contract)
     v = verification or {}
@@ -64,7 +66,12 @@ def build_receipt(contract, verification, capability, mode="synthetic_benchmark"
             raise ContractError("Invalid cost: " + k)
     full = sum(comp.values()) if all(x is not None for x in comp.values()) else None
     minimum = c["acceptance"].get("min_acceptance_rate")
-    return {
+    if corrects is not None:
+        if not isinstance(corrects, dict) or set(corrects) != {"receipt_id", "reason"} \
+                or not re.match(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", str(corrects["receipt_id"]), re.I) \
+                or corrects["reason"] not in CORRECTION_REASONS:
+            raise ContractError("Invalid corrects")
+    receipt = {
         "schema_version": RECEIPT_VERSION, "receipt_id": str(uuid.uuid4()),
         "contract_fingerprint": contract_fingerprint(c),
         "capability": {"id": capability["id"], "version": capability["version"]}, "unit": c["unit"],
@@ -78,3 +85,6 @@ def build_receipt(contract, verification, capability, mode="synthetic_benchmark"
         "cost_per_accepted_micros": None if full is None or acc == 0 else full // acc,
         "latency_ms": latency_ms,
     }
+    if corrects is not None:
+        receipt["corrects"] = {"receipt_id": corrects["receipt_id"], "reason": corrects["reason"]}
+    return receipt

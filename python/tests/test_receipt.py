@@ -38,3 +38,33 @@ class ReceiptTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnknownFieldsAndCorrectionsTest(unittest.TestCase):
+    """Same rules as the server (verify.mjs, receipt.mjs)."""
+    U = {"task": "Extract the total from an invoice", "unit": "invoice",
+         "acceptance": {"verifier": "field_match", "fields": [{"name": "total", "type": "number", "allow_unknown": True}]}}
+
+    def test_null_reference_needs_an_empty_output(self):
+        run = lambda out: verify_run(self.U, [{"output": out, "reference": {"total": None}}])["accepted"]
+        self.assertEqual(run({}), 1)
+        self.assertEqual(run({"total": None}), 1)
+        self.assertEqual(run({"total": "  "}), 1)
+        self.assertEqual(run({"total": "1.471,89"}), 0)
+        self.assertEqual(verify_run(C, [{"output": {}, "reference": {"total": None}}])["accepted"], 0)
+        self.assertEqual(verify_run(self.U, [{"output": {}, "reference": {}}])["accepted"], 0, "an absent reference is not a null one")
+
+    def test_flag_absent_keeps_the_fingerprint(self):
+        plain = {"task": "Extract the total from an invoice", "unit": "invoice", "acceptance": {"verifier": "field_match", "fields": [{"name": "total", "type": "number", "allow_unknown": False}]}}
+        bare = {"task": "Extract the total from an invoice", "unit": "invoice", "acceptance": {"verifier": "field_match", "fields": [{"name": "total", "type": "number"}]}}
+        self.assertEqual(contract_fingerprint(plain), contract_fingerprint(bare))
+        with self.assertRaises(ContractError):
+            verify_run({**bare, "recovery_owner": "nobody"}, ITEMS)
+
+    def test_receipt_can_correct_an_earlier_one(self):
+        v = verify_run(C, ITEMS)
+        first = build_receipt(C, v, CAP)
+        fix = build_receipt(C, v, CAP, corrects={"receipt_id": first["receipt_id"], "reason": "late_error"})
+        self.assertEqual(fix["corrects"], {"receipt_id": first["receipt_id"], "reason": "late_error"})
+        with self.assertRaises(ContractError):
+            build_receipt(C, v, CAP, corrects={"receipt_id": "x", "reason": "late_error"})
