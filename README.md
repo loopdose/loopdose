@@ -21,6 +21,19 @@ console.log(answer.verdict, answer.next[0]);
 
 Both SDKs call every public tool of the MCP server at https://loopdose.com/mcp: `choose_tool`, `check_contract` (what changed since your snapshot), `get_capability`, `search`, `compare_outcomes`, `verify_run`, `submit_outcome_receipt`, quote requests and their cancellation, all without an account. Locally they verify your own outputs against a Task Contract (`verify_run` / `verifyRun`), build Outcome Receipts (`build_receipt` / `buildReceipt`) and, in Python, trace the provider calls you already make (`loopdose.trace`). `verify-vectors.json` keeps the JavaScript and Python verifiers identical.
 
+
+## Connect your agent (read-only MCP)
+
+Use the public Streamable HTTP endpoint `https://loopdose.com/mcp/read` for discovery, measured comparisons and task selection without exposing the full server's write tools. No Loopdose account or token is needed. Review the server and its tools before enabling it in a project you actually use.
+
+- **VS Code / Copilot:** [Add Loopdose to VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522loopdose%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Floopdose.com%252Fmcp%252Fread%2522%257D) or add an HTTP server to `.vscode/mcp.json` with `{"servers":{"loopdose":{"type":"http","url":"https://loopdose.com/mcp/read"}}}`.
+- **Cursor:** [Add Loopdose to Cursor](https://cursor.com/en/install-mcp?name=loopdose&config=eyJ1cmwiOiJodHRwczovL2xvb3Bkb3NlLmNvbS9tY3AvcmVhZCJ9) or add `{"mcpServers":{"loopdose":{"url":"https://loopdose.com/mcp/read"}}}` to `.cursor/mcp.json`.
+- **Codex CLI:** `codex mcp add loopdose --url https://loopdose.com/mcp/read` (then `codex mcp list`).
+- **Gemini CLI:** add `{"mcpServers":{"loopdose":{"httpUrl":"https://loopdose.com/mcp/read"}}}` to your project's `.gemini/settings.json`.
+- **OpenCode v2:** `opencode mcp add loopdose --url https://loopdose.com/mcp/read` (then `opencode mcp list`).
+
+Merge any configuration into your existing file rather than replacing other servers. The installer links open a client for review; they are not marketplace listings or automatic installs. Start with `choose_tool` on a non-sensitive task; use the local Skill below for measuring your own documents. See the [developer documentation](https://loopdose.com/v2/developers) and [official MCP registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/com.loopdose%2Floopdose/versions/latest).
+
 **Agent Skill:** [`skills/loopdose`](skills/loopdose/SKILL.md) measures the cost per accepted result of your own batch on your machine, without an account, and its tests run here against the SDK.
 
 To install the Skill for an agent in a project you actually use, review the [Skill instructions](skills/loopdose/SKILL.md) first, then run:
