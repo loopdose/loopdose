@@ -72,7 +72,13 @@ export function normDate(v) {
   return null;
 }
 
+// An empty output: the tool did not give a value.
+const empty = v => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
+
 export function fieldMatches(field, output, reference) {
+  // allow_unknown: a null reference means the value cannot be known from the input,
+  // so only an empty output is right. Without it a null reference never matches.
+  if (reference === null) return !!field.allow_unknown && empty(output);
   if (field.type === 'number') {
     const a = normNumber(output), b = normNumber(reference);
     if (a === null || b === null) return false;

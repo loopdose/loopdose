@@ -44,7 +44,8 @@ export const taskContractSchema = {
             properties: {
               name: { type: 'string', pattern: '^[a-z][a-z0-9_]{0,39}$', description: 'Field name in snake_case, the same key in output and reference.' },
               type: { enum: FIELD_TYPES, description: 'How the field is compared: text ignores case, accents and punctuation; id compares letters and digits only, ignoring case and separators; number must be within tolerance; date must be the same calendar date.' },
-              tolerance: { type: 'number', minimum: 0, maximum: 1000, description: 'Absolute tolerance for number fields. Default 0.01.' }
+              tolerance: { type: 'number', minimum: 0, maximum: 1000, description: 'Absolute tolerance for number fields. Default 0.01.' },
+              allow_unknown: { type: 'boolean', description: 'If true, a reference of null means the value cannot be known from the input (for example a page that does not show it). The output then matches only when it is empty (null, missing or blank): a tool that invents a value fails. Default false: a null reference never matches.' }
             }
           }
         },
@@ -63,6 +64,7 @@ export const taskContractSchema = {
       description: 'What a provider may do with your data.',
       properties: { data_retention: { enum: ['none', 'transient', 'provider_policy'], description: 'Data retention you require from the provider: none, transient, or provider_policy (whatever its own terms allow).' }, training_use: { enum: ['forbidden', 'allowed'], description: 'Whether the provider may train on your data.' } }
     },
+    recovery_owner: { enum: ['provider', 'operator', 'agent', 'shared'], description: 'Who must detect, retry or undo a failed or wrong result: the provider, the operator, the calling agent, or shared. Recovery costs are attributed to the route that caused them.' },
     evidence_required: { enum: EVIDENCE_LEVELS, description: 'Weakest evidence you accept for a price or result: documented, provider_submitted, measured_execution, reported_production, accepted_outcome, external_transaction.' }
   }
 };
@@ -94,7 +96,7 @@ export function validateContract(input) {
   const names = new Set();
   const fields = a.fields.map(f => {
     if (!plain(f)) fail('Invalid acceptance field');
-    only(f, ['name', 'type', 'tolerance'], 'acceptance field');
+    only(f, ['name', 'type', 'tolerance', 'allow_unknown'], 'acceptance field');
     if (typeof f.name !== 'string' || !/^[a-z][a-z0-9_]{0,39}$/.test(f.name)) fail('Invalid field name');
     if (names.has(f.name)) fail('Duplicate field name: ' + f.name);
     names.add(f.name);
@@ -103,6 +105,10 @@ export function validateContract(input) {
     if (f.tolerance !== undefined) {
       if (f.type !== 'number' || typeof f.tolerance !== 'number' || !(f.tolerance >= 0 && f.tolerance <= 1000)) fail('Invalid tolerance for ' + f.name);
       field.tolerance = f.tolerance;
+    }
+    if (f.allow_unknown !== undefined) {
+      if (typeof f.allow_unknown !== 'boolean') fail('Invalid allow_unknown for ' + f.name);
+      if (f.allow_unknown) field.allow_unknown = true;
     }
     return field;
   });
@@ -133,6 +139,10 @@ export function validateContract(input) {
     if (r.data_retention !== undefined && !['none', 'transient', 'provider_policy'].includes(r.data_retention)) fail('Invalid rights.data_retention');
     if (r.training_use !== undefined && !['forbidden', 'allowed'].includes(r.training_use)) fail('Invalid rights.training_use');
     out.rights = { ...r };
+  }
+  if (input.recovery_owner !== undefined) {
+    if (!['provider', 'operator', 'agent', 'shared'].includes(input.recovery_owner)) fail('Invalid recovery_owner');
+    out.recovery_owner = input.recovery_owner;
   }
   if (input.evidence_required !== undefined) {
     if (!EVIDENCE_LEVELS.includes(input.evidence_required)) fail('Invalid evidence_required');

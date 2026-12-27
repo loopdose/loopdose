@@ -10,7 +10,13 @@ import { validateContract } from './contract.js';
 
 export const RECEIPT_VERSION = 'loopdose.receipt/0.1';
 export const COST_KEYS = ['provider', 'compute', 'review', 'correction', 'other', 'setup'];
-const MODES = ['synthetic_benchmark', 'production_reported'];
+// Why a receipt replaces an earlier one of the same sender: an error found later,
+// a cost that changed once the invoice arrived, or a recount. The earlier one
+// stops counting; nothing is deleted.
+export const CORRECTION_REASONS = ['late_error', 'cost_correction', 'count_correction', 'other'];
+// synthetic_benchmark: a frozen generated test set; public_benchmark: a frozen set of real,
+// openly licensed documents; production_reported: the caller's own production run.
+const MODES = ['synthetic_benchmark', 'public_benchmark', 'production_reported'];
 const SLUG = /^[a-z0-9][a-z0-9._-]{0,79}$/;
 function fail(message) { throw Object.assign(Error(message), { status: 400 }); }
 const micros = v => v === null || (Number.isSafeInteger(v) && v >= 0);
@@ -52,12 +58,14 @@ export const outcomeReceiptSchema = {
     cost_components_micros: { type: 'object', additionalProperties: false, required: COST_KEYS, properties: Object.fromEntries(COST_KEYS.map(k => [k, { type: ['integer', 'null'], minimum: 0 }])) },
     full_cost_micros: { type: ['integer', 'null'], minimum: 0 },
     cost_per_accepted_micros: { type: ['integer', 'null'], minimum: 0, description: 'Rounded down. Null if any cost is unknown or nothing was accepted.' },
-    latency_ms: { type: ['integer', 'null'], minimum: 0 }
+    latency_ms: { type: ['integer', 'null'], minimum: 0 },
+    corrects: { type: 'object', additionalProperties: false, required: ['receipt_id', 'reason'], description: 'This receipt replaces an earlier receipt you sent for the same capability and contract, for example when an accepted result turned out wrong later. The earlier one stops counting.',
+      properties: { receipt_id: { type: 'string', format: 'uuid' }, reason: { enum: CORRECTION_REASONS } } }
   }
 };
 
 // verification: the result of verifyRun on the final attempt of every unit.
-export function buildReceipt({ contract, verification, capability, mode = 'synthetic_benchmark', currency = 'EUR', costs = {}, retries = 0, latency_ms = null, date = new Date() }) {
+export function buildReceipt({ contract, verification, capability, mode = 'synthetic_benchmark', currency = 'EUR', costs = {}, retries = 0, latency_ms = null, date = new Date(), corrects = undefined }) {
   const c = validateContract(contract);
   if (!verification || !Number.isInteger(verification.attempted) || verification.attempted < 1 || !Number.isInteger(verification.accepted) || verification.accepted < 0 || verification.accepted > verification.attempted) fail('verification must come from verifyRun');
   if (!capability || !SLUG.test(capability.id || '') || typeof capability.version !== 'string' || !capability.version || capability.version.length > 80) fail('Invalid capability id or version');
@@ -76,6 +84,7 @@ export function buildReceipt({ contract, verification, capability, mode = 'synth
   const full = known ? Object.values(components).reduce((a, b) => a + b, 0) : null;
   const { attempted, accepted } = verification;
   const min = c.acceptance.min_acceptance_rate;
+  if (corrects !== undefined && (!corrects || typeof corrects.receipt_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(corrects.receipt_id) || !CORRECTION_REASONS.includes(corrects.reason) || Object.keys(corrects).some(k => !['receipt_id', 'reason'].includes(k)))) fail('Invalid corrects');
   return {
     schema_version: RECEIPT_VERSION, receipt_id: randomUUID(), contract_fingerprint: contractFingerprint(c),
     capability: { id: capability.id, version: capability.version }, unit: c.unit, verifier: 'field_match',
@@ -85,6 +94,7 @@ export function buildReceipt({ contract, verification, capability, mode = 'synth
     meets_minimum: min === undefined ? null : accepted / attempted >= min,
     currency, cost_components_micros: components, full_cost_micros: full,
     cost_per_accepted_micros: full === null || accepted === 0 ? null : Math.floor(full / accepted),
-    latency_ms
+    latency_ms,
+    ...(corrects ? { corrects: { receipt_id: corrects.receipt_id, reason: corrects.reason } } : {})
   };
 }

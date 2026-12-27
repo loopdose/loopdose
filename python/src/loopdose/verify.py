@@ -16,7 +16,7 @@ EVIDENCE_LEVELS = ("documented", "provider_submitted", "measured_execution", "re
 # Same list as the server's contract.mjs: USD, EUR and every currency with an ECB daily reference rate.
 CURRENCIES = ("USD", "EUR", "JPY", "CZK", "DKK", "GBP", "HUF", "PLN", "RON", "SEK", "CHF", "ISK", "NOK", "TRY",
               "AUD", "BRL", "CAD", "CNY", "HKD", "IDR", "ILS", "INR", "KRW", "MXN", "MYR", "NZD", "PHP", "SGD", "THB", "ZAR")
-_TOP = ("version", "task", "unit", "acceptance", "volume", "budget", "rights", "evidence_required")
+_TOP = ("version", "task", "unit", "acceptance", "volume", "budget", "rights", "recovery_owner", "evidence_required")
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 _MONTHS = {
@@ -83,7 +83,7 @@ def validate_contract(c):
     for f in fields_in:
         if not isinstance(f, dict):
             raise ContractError("Invalid acceptance field")
-        _only(f, ("name", "type", "tolerance"), "acceptance field")
+        _only(f, ("name", "type", "tolerance", "allow_unknown"), "acceptance field")
         name = f.get("name")
         if not isinstance(name, str) or not _NAME.match(name):
             raise ContractError("Invalid field name")
@@ -98,6 +98,11 @@ def validate_contract(c):
             if f["type"] != "number" or not _is_num(t) or not 0 <= t <= 1000:
                 raise ContractError("Invalid tolerance for " + name)
             field["tolerance"] = t
+        if "allow_unknown" in f:
+            if not isinstance(f["allow_unknown"], bool):
+                raise ContractError("Invalid allow_unknown for " + name)
+            if f["allow_unknown"]:
+                field["allow_unknown"] = True
         fields.append(field)
     min_fields = a.get("min_fields", len(fields))
     if not isinstance(min_fields, int) or isinstance(min_fields, bool) or not 1 <= min_fields <= len(fields):
@@ -134,6 +139,10 @@ def validate_contract(c):
         if "training_use" in r and r["training_use"] not in ("forbidden", "allowed"):
             raise ContractError("Invalid rights.training_use")
         out["rights"] = dict(r)
+    if "recovery_owner" in c:
+        if c["recovery_owner"] not in ("provider", "operator", "agent", "shared"):
+            raise ContractError("Invalid recovery_owner")
+        out["recovery_owner"] = c["recovery_owner"]
     if "evidence_required" in c:
         if c["evidence_required"] not in EVIDENCE_LEVELS:
             raise ContractError("Invalid evidence_required")
@@ -213,7 +222,22 @@ def norm_date(v):
     return None
 
 
+_MISSING = object()  # a reference key that is absent, as opposed to an explicit null
+
+
+def _empty(v):
+    return v is None or v is _MISSING or (isinstance(v, str) and v.strip() == "")
+
+
 def field_matches(field, output, reference):
+    # allow_unknown: a null reference means the value cannot be known from the input,
+    # so only an empty output is right. Without it a null reference never matches.
+    if reference is _MISSING:
+        return False
+    if reference is None:
+        return bool(field.get("allow_unknown")) and _empty(output)
+    if output is _MISSING:
+        output = None
     if field["type"] == "number":
         a, b = norm_number(output), norm_number(reference)
         return a is not None and b is not None and abs(a - b) <= field.get("tolerance", 0.01) + 1e-9
@@ -234,7 +258,7 @@ def verify_run(contract, items):
             raise ContractError("Each item needs output and reference objects")
         matches, matched = {}, 0
         for f in fields:
-            ok = field_matches(f, item["output"].get(f["name"]), item["reference"].get(f["name"]))
+            ok = field_matches(f, item["output"].get(f["name"], _MISSING), item["reference"].get(f["name"], _MISSING))
             matches[f["name"]] = ok
             matched += ok
         uid = str(i + 1) if "id" not in item else ("null" if item["id"] is None else _js_str(item["id"])[:80])
