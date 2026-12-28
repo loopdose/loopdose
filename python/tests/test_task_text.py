@@ -15,6 +15,7 @@ class TaskTextTests(unittest.TestCase):
         self.calls = []
         opener = Mock()
         def request(req, timeout):
+            self.assertLess(len(req.data), 16000, 'UTF-8 task must fit the MCP body limit')
             data = json.loads(req.data)
             self.calls.append(data)
             r = MagicMock()
