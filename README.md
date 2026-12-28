@@ -61,6 +61,18 @@ npx skills add loopdose/loopdose --skill loopdose
 
 Choose only the agent(s) you want to use. The Skill uses the published Python SDK for local measurement; no Loopdose account or provider keys are required for the local demo. The `skills` CLI offers optional installation telemetry; to opt out, prefix the command with `DISABLE_TELEMETRY=1`. For the local recipe and consent controls, see the [Skill instructions](skills/loopdose/SKILL.md).
 
+## Loopdose Challenge: what does a correct result cost?
+
+Reproduce the [20 synthetic invoice experiment](https://github.com/loopdose/benchmarks/tree/main/evaluation/invoices-pdf-v1) before measuring your own task. From a checkout of [loopdose/benchmarks](https://github.com/loopdose/benchmarks), with Python 3, Node 22+, Poppler and Tesseract English data installed:
+
+```sh
+python3 evaluation/invoices-pdf-v1/run.py --cycle "$(date +%F)"
+```
+
+The runner verifies the frozen fixtures against their checksums and compares three local routes using the same acceptance rule. Outputs are local and review-only; a repeated cycle reuses completed jobs. No account, provider key, paid service or upload is required. The small synthetic sample is not a prediction for your documents; compute and review costs are not measured.
+
+Next, use the [same Agent Skill](skills/loopdose/SKILL.md) with your own acceptance rule and samples. Share a result or rule only voluntarily and with the separate consent described there.
+
 ## Portable Agent Plugin (Cursor / Grok Build)
 
 This repository also packages the existing Agent Skill and read-only MCP as an [Agent Plugin 1.0.0](https://agent-plugins.org/). The plugin is free, MIT licensed, and does not need a Loopdose account or API key. The two manifests (`plugin.json`, `mcp.json`) use the existing `skills/loopdose` directory and connect only to `https://loopdose.com/mcp/read`. The plugin does not contain the hosted server's source code, install hooks, credentials, or payment tools.
