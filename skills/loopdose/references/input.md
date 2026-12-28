@@ -52,3 +52,5 @@ A candidate with changed unit IDs, references, contract or currency is not a
 comparison under this recipe. Different input versions and nonreplicated results
 are not controlled evidence even if their references match; use the same inputs,
 conditions and cost accounting to interpret any difference.
+
+The summary lists every known batch cost and every missing component by name. A known subtotal is always partial, a lower bound; it is never the full cost. If every component is unknown, no zero subtotal is shown. With zero accepted units, known batch spend remains visible and cost per accepted result is undefined.

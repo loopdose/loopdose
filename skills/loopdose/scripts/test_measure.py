@@ -73,6 +73,71 @@ if __name__ == "__main__":
 class FirstValueTest(unittest.TestCase):
     """L180: an operator's own minimal batch, run as a command from a clean folder."""
 
+    def test_partial_costs_show_each_known_component_and_name_the_unknowns(self):
+        from measure import summary
+        a, _ = demo_runs()
+        a["costs_micros"] = {"provider": 20000, "compute": 10000, "review": 5000,
+                             "correction": 0, "other": None}
+        r, _ = measure(a)
+        s = " ".join(summary(r))
+        for value in ("provider 0.02 EUR", "compute 0.01 EUR", "review 0.005 EUR", "correction 0 EUR"):
+            self.assertIn(value, s)
+        self.assertIn("Known cost subtotal for batch: 0.035 EUR (partial, lower bound).", s)
+        self.assertIn("Full cost unknown until these are known (0 if none): other, setup.", s)
+        self.assertNotIn("Full cost per accepted result:", s)
+        self.assertIsNone(r["full_cost_micros"])
+
+    def test_known_local_compute_is_visible_without_a_provider_charge(self):
+        from measure import summary
+        a, _ = demo_runs()
+        a["costs_micros"] = {"compute": 40000, "review": 10000}
+        r, _ = measure(a)
+        s = " ".join(summary(r))
+        self.assertIn("compute 0.04 EUR", s)
+        self.assertIn("review 0.01 EUR", s)
+        self.assertIn("Known cost subtotal for batch: 0.05 EUR (partial, lower bound).", s)
+        self.assertIn("provider, correction, other, setup", s)
+
+    def test_all_unknown_costs_are_named_without_a_zero_subtotal(self):
+        from measure import COMPONENTS, summary
+        a, _ = demo_runs()
+        a["costs_micros"] = {}
+        r, _ = measure(a)
+        s = " ".join(summary(r))
+        self.assertIn("No cost components are known.", s)
+        self.assertIn(", ".join(COMPONENTS), s)
+        self.assertNotIn("subtotal", s)
+        self.assertNotIn("0 EUR", s)
+
+    def test_zero_accepted_keeps_known_spend_and_missing_components(self):
+        from measure import summary
+        a, _ = demo_runs()
+        for item in a["items"]:
+            item["output"] = {}
+        a["costs_micros"] = {"provider": 20000, "compute": 10000}
+        r, _ = measure(a)
+        s = " ".join(summary(r))
+        self.assertEqual(r["accepted"], 0)
+        self.assertIn("provider 0.02 EUR", s)
+        self.assertIn("compute 0.01 EUR", s)
+        self.assertIn("Known cost subtotal for batch: 0.03 EUR (partial, lower bound).", s)
+        self.assertIn("review, correction, other, setup", s)
+        self.assertIn("No accepted result: cost per accepted result is not finite.", s)
+        self.assertNotIn("Provider fees per accepted result:", s)
+
+    def test_complete_costs_have_a_separate_batch_total(self):
+        from measure import summary
+        a, _ = demo_runs()
+        a["costs_micros"] = dict(provider=20000, compute=10000, review=5000,
+                                correction=0, other=0, setup=0)
+        r, _ = measure(a)
+        s = " ".join(summary(r))
+        self.assertIn("review 0.005 EUR", s)
+        self.assertIn("Total cost for batch: 0.035 EUR.", s)
+        self.assertIn("Full cost per accepted result: 0.035 EUR.", s)
+        self.assertNotIn("subtotal", s)
+        self.assertNotIn("Full cost unknown", s)
+
     def test_minimal_own_batch_from_the_command_line(self):
         import os
         import subprocess

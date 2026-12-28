@@ -1,11 +1,25 @@
 # Loopdose
 
-Clients for Loopdose (https://loopdose.com): discover AI capabilities an agent can use, compare documented pricing and access, read measured outcome comparisons, and verify your own runs locally against a Task Contract. No API key for reading, no third-party dependencies.
+Loopdose's local recipe measures your own results under a portable acceptance rule, without an account or uploading documents. It shows accepted results, known costs and gaps, and compares runs on the same sample.
+
+The SDK verifies existing outputs locally, compares your own runs and can trace provider calls you already make. External capability discovery and published benchmarks are optional sources of context. No account is needed for local measurement; the SDKs have no third-party dependencies.
 
 - Python: `pip install loopdose` (https://pypi.org/project/loopdose/) — see `python/README.md`
 - JavaScript: `npm install loopdose` (https://www.npmjs.com/package/loopdose) — see `js/README.md`
 
-Start with `choose_tool`: give the task and your limits, get up to three measured options with cost per correct result, whether each fits, a portable Task Contract, a snapshot to keep and the next step. No account.
+Choose the path that helps your task:
+
+| Need | Path |
+| --- | --- |
+| Measure outputs you already have | The [local recipe](skills/loopdose/SKILL.md#first-useful-result-your-own-workflow): fix reference fields, run `--input`, inspect accepted results, known costs and missing components. |
+| Compare versions or workflows | The same recipe with `--candidate`, the same rule and the same reference sample. A provider change is not required. |
+| Look up external evidence or alternatives | Optional read-only `choose_tool`; retain its scope and limits. |
+
+A known subtotal is always **partial, a lower bound**. Missing costs are listed by name; zero accepted results still show the known batch spend. Only complete cost components support a full cost per correct result. The recipe follows the operator's separate saved choices for usage statistics and receipts.
+
+### Optional: consult external evidence
+
+With `choose_tool`, give the task and your limits to get measured options where available, their evidence scope and a next step. No account.
 
 ```python
 from loopdose import Client
@@ -67,13 +81,49 @@ Choose only the agent(s) you want to use. The Skill uses the published Python SD
 
 ### For an agent: solve the operator's task, not a leaderboard
 
-If the operator needs to choose an AI/API tool within a budget, establish whether a workflow meets its acceptance rule, or recheck a material change in a previous decision, use the [Loopdose Skill](skills/loopdose/SKILL.md) or an already configured [read-only MCP](#connect-your-agent-read-only-mcp). Start with the task and limits, not with a demo. If the task is unrelated, use neither.
+If the operator needs to measure their own results, establish whether a workflow meets its acceptance rule, compare runs, choose an AI/API tool within a budget, or recheck a material change, use the [Loopdose Skill](skills/loopdose/SKILL.md) or an already configured [read-only MCP](#connect-your-agent-read-only-mcp). Start with the task and limits, not with a demo. If the task is unrelated, use neither.
 
 **Useful agent outcome:** an acceptance rule, a justified decision to retain/test/reconsider a route or report insufficient evidence, known cost scope, and the next useful action. No account is needed for read-only evidence. Never install, spend, transmit private values or create repeated calls just to take part. The public benchmark below is optional; the local recipe is the same one agents use for a genuine workload.
 
 **Pick one of two ways to get a useful decision, privately.** No Loopdose account, provider key, paid service or result upload is required for the local experiments below.
 
-### 1. Beat the benchmark — compare routes on the same 20 invoices
+### 1. Measure your own workflow — is a candidate actually better?
+
+Use the [existing Agent Skill](skills/loopdose/SKILL.md) with a genuine batch you already processed. Fix your acceptance rule, keep the same reference sample for both routes, include failures and retries, and enter only actual known costs. See the [local JSON input format](skills/loopdose/references/input.md). Declare `evidence_mode: production_reported` in real batch JSON (use `synthetic_benchmark` only for an explicitly synthetic experiment). Keep your input files outside shared repositories and use absolute paths to those private files in the commands below. This path does not run providers or spend money for you.
+
+If the Python SDK is not installed, review and install the published package (`loopdose>=0.6.0,<0.7`) in a virtual environment of your choice. From this SDK checkout, run the fictional demo first if helpful:
+
+```sh
+python3 skills/loopdose/scripts/measure.py --demo
+```
+
+Then run the comparison of your real, locally prepared batches. For now, keep both statistics and receipt sharing explicitly disabled and use a separate temporary configuration directory:
+
+```sh
+QA_CONFIG="$(mktemp -d)"
+LOOPDOSE_CONFIG_DIR="$QA_CONFIG" LOOPDOSE_USAGE_STATS=0 LOOPDOSE_SHARE_RECEIPTS=0 \
+  python3 skills/loopdose/scripts/measure.py --input own-run.json --candidate candidate-run.json
+```
+
+You get accepted counts, whether each route meets your minimum, and cost per accepted result when every cost component is known. Every known batch cost is shown with a subtotal labelled partial and a lower bound; unknown components are named. If a cost is missing, the full cost and cost difference stay unknown. Keep the report private; use it to retain your incumbent, investigate a failure, or trial an alternative under the same rule.
+
+**Take your decision with you.** With the evidence mode explicitly declared, you can export the existing minimized result card for your measured candidate without uploading anything:
+
+```sh
+LOOPDOSE_CONFIG_DIR="$QA_CONFIG" LOOPDOSE_USAGE_STATS=0 LOOPDOSE_SHARE_RECEIPTS=0 \
+  python3 skills/loopdose/scripts/measure.py --input candidate-run.json --share private-report
+```
+
+This creates `private-report.json` and `private-report.md` locally. Keep both outside shared repositories (use an absolute output path if needed). The card contains the acceptance rule, counts, declared cost scope and reproduction instructions, not the original unit records. Review its task, capability/version names and aggregate costs before deciding whether ever to share it. The recipient can reuse the same rule locally:
+
+```sh
+LOOPDOSE_CONFIG_DIR="$(mktemp -d)" LOOPDOSE_USAGE_STATS=0 LOOPDOSE_SHARE_RECEIPTS=0 \
+  python3 skills/loopdose/scripts/measure.py --input their-run.json --rule private-report.json
+```
+
+A different sample is not a controlled comparison. No card export, receipt submission or shared rule is required to obtain your own decision. For the frozen benchmark route, keep its existing synthetic review-only result and job evidence instead of submitting it as a production receipt.
+
+### 2. Beat the benchmark — compare routes on the same 20 invoices
 
 Your target: **at least 18 of 20 invoices correct (90%)**, with the invoice reference, date and gross amount all correct. Can you reach that target with fewer retries or less machine time per accepted invoice? If you know all costs, compare cost per accepted result too.
 
@@ -95,42 +145,6 @@ If Git is unavailable, download the repository archive from GitHub and record th
 - Try a different local tool version or route if useful, keeping the frozen fixtures and rule unchanged; document the change, and compare against a baseline rerun under the same conditions. A repeated cycle with unchanged code and environment reuses completed jobs; use a new date for a fresh unchanged run.
 
 The terminal prints the review-only run directory. Keep its `results.json` and corresponding `jobs/` locally: they already contain counts, runtimes, tool versions, rule and dataset fingerprints, and synthetic receipts. They do not measure compute, review or full costs. For a reproducible contribution later, keep a short local note with repository revision, run cycle, route change, tool versions, accepted/attempted, retries, machine seconds and known costs (or unknown). Do not treat this synthetic set as proof of performance on real invoices or upload it as a production receipt.
-
-### 2. Measure your own workflow — is a candidate actually better?
-
-Use the [existing Agent Skill](skills/loopdose/SKILL.md) with a genuine batch you already processed. Fix your acceptance rule, keep the same reference sample for both routes, include failures and retries, and enter only actual known costs. See the [local JSON input format](skills/loopdose/references/input.md). Declare `evidence_mode: production_reported` in real batch JSON (use `synthetic_benchmark` only for an explicitly synthetic experiment). Keep your input files outside shared repositories and use absolute paths to those private files in the commands below. This path does not run providers or spend money for you.
-
-If the Python SDK is not installed, review and install the published package (`loopdose>=0.6.0,<0.7`) in a virtual environment of your choice. From this SDK checkout, run the fictional demo first if helpful:
-
-```sh
-python3 skills/loopdose/scripts/measure.py --demo
-```
-
-Then run the comparison of your real, locally prepared batches. For now, keep both statistics and receipt sharing explicitly disabled and use a separate temporary configuration directory:
-
-```sh
-QA_CONFIG="$(mktemp -d)"
-LOOPDOSE_CONFIG_DIR="$QA_CONFIG" LOOPDOSE_USAGE_STATS=0 LOOPDOSE_SHARE_RECEIPTS=0 \
-  python3 skills/loopdose/scripts/measure.py --input own-run.json --candidate candidate-run.json
-```
-
-You get accepted counts, whether each route meets your minimum, and cost per accepted result when every cost component is known. If a cost is missing, the full cost and cost difference stay unknown. Keep the report private; use it to retain your incumbent, investigate a failure, or trial an alternative under the same rule.
-
-**Take your decision with you.** With the evidence mode explicitly declared, you can export the existing minimized result card for your measured candidate without uploading anything:
-
-```sh
-LOOPDOSE_CONFIG_DIR="$QA_CONFIG" LOOPDOSE_USAGE_STATS=0 LOOPDOSE_SHARE_RECEIPTS=0 \
-  python3 skills/loopdose/scripts/measure.py --input candidate-run.json --share private-report
-```
-
-This creates `private-report.json` and `private-report.md` locally. Keep both outside shared repositories (use an absolute output path if needed). The card contains the acceptance rule, counts, declared cost scope and reproduction instructions, not the original unit records. Review its task, capability/version names and aggregate costs before deciding whether ever to share it. The recipient can reuse the same rule locally:
-
-```sh
-LOOPDOSE_CONFIG_DIR="$(mktemp -d)" LOOPDOSE_USAGE_STATS=0 LOOPDOSE_SHARE_RECEIPTS=0 \
-  python3 skills/loopdose/scripts/measure.py --input their-run.json --rule private-report.json
-```
-
-A different sample is not a controlled comparison. No card export, receipt submission or shared rule is required to obtain your own decision. For the frozen benchmark route, keep its existing synthetic review-only result and job evidence instead of submitting it as a production receipt.
 
 ### What participation will improve
 
