@@ -537,9 +537,33 @@ def _test_latency_and_links_are_sent_when_known(self):
     self.assertEqual(self.calls, [])
 
 
+def _test_receipts_permission_follows_the_rule_not_the_budget(self):
+    """D20 (L198): the receipts decision is saved per evaluation rule; a new budget or volume does not ask again,
+    and a decision saved by an earlier version under the exact contract still counts."""
+    import os
+    from loopdose import contract_fingerprint, evaluation_fingerprint
+    run = json.load(open(os.path.join(self.dir.name, "run.json")))
+    self._run("--consent", "usage=no", "--consent", "receipts=yes")
+    self.assertEqual(list(_cfg(self)["receipts"]), [evaluation_fingerprint(run["contract"])])
+    _write(self, "run.json", {**run, "contract": {**run["contract"], "volume": 4321}})
+    self.calls.clear()
+    out = self._run()
+    self.assertEqual(out["loopdose_network"]["receipt"], "sent (pseudonymous identity)")
+    sent = _submits(self)[0]["receipt"]
+    self.assertEqual(sent["evaluation_fingerprint"], evaluation_fingerprint(run["contract"]))
+    # An older saved decision, keyed by the exact contract, is still honoured.
+    _write(self, "run.json", {**run, "contract": {**run["contract"], "volume": 77}})
+    cfg = _cfg(self)
+    cfg["receipts"] = {contract_fingerprint({**run["contract"], "volume": 77}): True}
+    with open(os.path.join(self.dir.name, ".cfg", "consent.json"), "w", encoding="utf-8") as f:
+        json.dump(cfg, f)
+    self.calls.clear()
+    self.assertEqual(self._run()["loopdose_network"]["receipt"], "sent (pseudonymous identity)")
+
+
 NetworkConsentTest.test_the_same_batch_is_never_counted_twice = _test_the_same_batch_is_never_counted_twice
 NetworkConsentTest.test_latency_and_links_are_sent_when_known = _test_latency_and_links_are_sent_when_known
 NetworkConsentTest.test_candidate_applies_an_explicit_revocation = _test_candidate_applies_an_explicit_revocation
 NetworkConsentTest.test_rule_fingerprint_is_checked_before_anything_is_sent = _test_rule_fingerprint_is_checked_before_anything_is_sent
 NetworkConsentTest.test_evidence_mode_is_declared_not_assumed = _test_evidence_mode_is_declared_not_assumed
-
+NetworkConsentTest.test_receipts_permission_follows_the_rule_not_the_budget = _test_receipts_permission_follows_the_rule_not_the_budget

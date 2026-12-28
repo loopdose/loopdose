@@ -253,9 +253,19 @@ def usage_allowed(c):
     return env if env is not None else c.get("usage_stats")
 
 
-def receipts_allowed(c, fingerprint):
+def consent_key(receipt):
+    """Receipts permission is saved per evaluation rule (D20), so a new budget or volume
+    does not ask again. Receipts from an SDK without that fingerprint fall back to the contract."""
+    return receipt.get("evaluation_fingerprint") or receipt["contract_fingerprint"]
+
+
+def receipts_allowed(c, fingerprint, legacy=None):
     env = _env_flag("LOOPDOSE_SHARE_RECEIPTS")
-    return env if env is not None else c.get("receipts", {}).get(fingerprint)
+    if env is not None:
+        return env
+    saved = c.get("receipts", {})
+    v = saved.get(fingerprint)
+    return saved.get(legacy) if v is None and legacy else v
 
 
 def decide(c, usage=None, receipts=None, fingerprint=None):
@@ -268,15 +278,15 @@ def decide(c, usage=None, receipts=None, fingerprint=None):
             c.pop("install_id", None)
     if receipts is not None:
         if not fingerprint:
-            raise ValueError("A receipts decision needs --input (it is saved per contract)")
+            raise ValueError("A receipts decision needs --input (it is saved per evaluation rule)")
         c.setdefault("receipts", {})[fingerprint] = receipts
     c["version"] = 1
     return c
 
 
-def ask_once(c, fingerprint):
+def ask_once(c, fingerprint, legacy=None):
     """Asked only in an interactive terminal, outside CI, when nothing is decided yet."""
-    if environment() != "interactive" or (usage_allowed(c) is not None and receipts_allowed(c, fingerprint) is not None):
+    if environment() != "interactive" or (usage_allowed(c) is not None and receipts_allowed(c, fingerprint, legacy) is not None):
         return c
     def yes(q):
         print(q + " [y/N] ", end="", file=sys.stderr, flush=True)
@@ -284,8 +294,8 @@ def ask_once(c, fingerprint):
     print("Loopdose can show how other operators score under this same rule, once at least three independent operators share.", file=sys.stderr)
     u = yes("1/2 Send anonymous usage statistics (that a run happened, its environment and a random install ID; no data)?") \
         if usage_allowed(c) is None else None
-    r = yes("2/2 Send this contract's minimized receipts (counts and costs only, under a pseudonymous identity created for you) to get those references?") \
-        if receipts_allowed(c, fingerprint) is None else None
+    r = yes("2/2 Send minimized receipts under this rule (counts and costs only, under a pseudonymous identity created for you) to get those references?") \
+        if receipts_allowed(c, fingerprint, legacy) is None else None
     print("Saved in " + str(_config_file()) + "; change it with --consent.", file=sys.stderr)
     return decide(c, u, r, fingerprint)
 
@@ -468,7 +478,7 @@ def main():
     parser.add_argument("--rule", type=Path, help="Use the rule of a shared result for your own batch")
     parser.add_argument("--compare", action="store_true", help="Download our public benchmarks and match them here (sends nothing about you)")
     parser.add_argument("--consent", action="append", default=[], metavar="usage=yes|no or receipts=yes|no",
-                        help="Save a decision once; receipts are saved per contract")
+                        help="Save a decision once; receipts are saved per evaluation rule")
     parser.add_argument("--forget-identity", action="store_true", help="Delete the pseudonymous identity and its receipts")
     args = parser.parse_args()
     if args.demo and (args.candidate or args.share or args.rule):
@@ -504,7 +514,7 @@ def main():
                 if choices:
                     c = load_consent()
                     save_consent(decide(c, choices.get("usage"), choices.get("receipts"),
-                                        result["baseline"]["contract_fingerprint"]))
+                                        consent_key(result["baseline"])))
             else:
                 receipt, _ = measure(first)
                 if shared and receipt["contract_fingerprint"] != shared["result"]["contract_fingerprint"]:
@@ -515,7 +525,8 @@ def main():
                 result = {"summary": summary(receipt), "receipt": receipt}
                 if not declared:
                     result["evidence_mode_declared"] = False
-                fp = receipt["contract_fingerprint"]
+                fp = consent_key(receipt)
+                legacy = receipt["contract_fingerprint"] if fp != receipt["contract_fingerprint"] else None
                 c = load_consent()
                 retry_pending_forget(c)
                 if choices:
@@ -523,16 +534,16 @@ def main():
                     save_consent(c)
                 else:
                     before = json.dumps(c, sort_keys=True)
-                    c = ask_once(c, fp)
+                    c = ask_once(c, fp, legacy)
                     if json.dumps(c, sort_keys=True) != before:
                         save_consent(c)
                 network = {}
                 if usage_allowed(c):
                     network["usage_stats"] = send_usage(c)
-                if receipts_allowed(c, fp) and not declared:
+                if receipts_allowed(c, fp, legacy) and not declared:
                     network["receipt"] = ("kept local: declare evidence_mode (" + " or ".join(EVIDENCE_MODES) +
                                           ") in the batch before a receipt can be sent")
-                elif receipts_allowed(c, fp):
+                elif receipts_allowed(c, fp, legacy):
                     note = ensure_identity(c)
                     receipt["receipt_id"] = receipt_id(c, first)
                     sent = c.setdefault("sent_receipts", {})

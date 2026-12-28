@@ -68,3 +68,30 @@ class UnknownFieldsAndCorrectionsTest(unittest.TestCase):
         self.assertEqual(fix["corrects"], {"receipt_id": first["receipt_id"], "reason": "late_error"})
         with self.assertRaises(ContractError):
             build_receipt(C, v, CAP, corrects={"receipt_id": "x", "reason": "late_error"})
+
+
+# D20 (L198): the evaluation rule has its own fingerprint, the same as receipt.mjs.
+E = {"task": "Extract invoice fields", "unit": "invoice",
+     "acceptance": {"verifier": "field_match", "min_fields": 2, "min_acceptance_rate": 0.9,
+                    "fields": [{"name": "total", "type": "number", "tolerance": 0.5}, {"name": "invoice_date", "type": "date"},
+                               {"name": "vat_id", "type": "id", "allow_unknown": True}]},
+     "volume": 100, "budget": {"max_per_accepted": 0.02, "currency": "EUR"}}
+
+
+class EvaluationFingerprintTest(unittest.TestCase):
+    def test_same_as_server(self):
+        from loopdose import evaluation_fingerprint
+        # Values printed by receipt.mjs for E.
+        self.assertEqual(evaluation_fingerprint(E), "sha256:2087db45de7a44576505f2ac679ee832fb25dd158022929ee8ebf5f5ccfb3a2d")
+        self.assertEqual(contract_fingerprint(E), "sha256:9cf833e7cc9a4d8caac4cfad4de246a029cb3bed48f2b939bd31e44cdb08a73d")
+
+    def test_decision_fields_do_not_split_the_rule(self):
+        from loopdose import evaluation_fingerprint
+        e = evaluation_fingerprint(E)
+        for other in ({**E, "task": "Read totals for accounts payable"}, {**E, "volume": 9}, {k: v for k, v in E.items() if k != "budget"},
+                      {**E, "acceptance": {**E["acceptance"], "min_acceptance_rate": 0.5}}):
+            self.assertEqual(evaluation_fingerprint(other), e)
+        self.assertNotEqual(evaluation_fingerprint({**E, "unit": "page"}), e)
+        self.assertNotEqual(evaluation_fingerprint({**E, "acceptance": {**E["acceptance"], "min_fields": 3}}), e)
+        r = build_receipt(E, {"attempted": 3, "accepted": 2}, CAP)
+        self.assertEqual(r["evaluation_fingerprint"], e)

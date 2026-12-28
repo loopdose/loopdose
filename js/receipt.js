@@ -30,6 +30,19 @@ function canonical(v) {
 export function contractFingerprint(contractInput) {
   return 'sha256:' + createHash('sha256').update(canonical(validateContract(contractInput)), 'utf8').digest('hex');
 }
+// Binds a receipt to the evaluation only: unit, verifier, fields (type, tolerance,
+// allow_unknown) and min_fields. Task wording, budget, volume, rights, the minimum
+// acceptance rate and the evidence asked for are the agent's decision, not the
+// rule, so they do not split runs measured under the same rule (D20).
+export const EVALUATION_VERSION = 'loopdose.evaluation/0.1';
+export function evaluationDefinition(contractInput) {
+  const c = validateContract(contractInput);
+  const { verifier, fields, min_fields } = c.acceptance;
+  return { version: EVALUATION_VERSION, unit: c.unit, acceptance: { verifier, fields, min_fields } };
+}
+export function evaluationFingerprint(contractInput) {
+  return 'sha256:' + createHash('sha256').update(canonical(evaluationDefinition(contractInput)), 'utf8').digest('hex');
+}
 
 export const outcomeReceiptSchema = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -41,6 +54,7 @@ export const outcomeReceiptSchema = {
     schema_version: { const: RECEIPT_VERSION },
     receipt_id: { type: 'string', format: 'uuid' },
     contract_fingerprint: { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' },
+    evaluation_fingerprint: { type: 'string', pattern: '^sha256:[0-9a-f]{64}$', description: 'Digest of the evaluation rule alone (unit, verifier, fields, min_fields). Runs under the same rule share it whatever their budget or volume. Optional for receipts from older SDKs.' },
     capability: { type: 'object', additionalProperties: false, required: ['id', 'version'], properties: { id: { type: 'string', pattern: SLUG.source }, version: { type: 'string', maxLength: 80 } } },
     unit: { type: 'string', maxLength: 60 },
     verifier: { const: 'field_match' },
@@ -87,6 +101,7 @@ export function buildReceipt({ contract, verification, capability, mode = 'synth
   if (corrects !== undefined && (!corrects || typeof corrects.receipt_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(corrects.receipt_id) || !CORRECTION_REASONS.includes(corrects.reason) || Object.keys(corrects).some(k => !['receipt_id', 'reason'].includes(k)))) fail('Invalid corrects');
   return {
     schema_version: RECEIPT_VERSION, receipt_id: randomUUID(), contract_fingerprint: contractFingerprint(c),
+    evaluation_fingerprint: evaluationFingerprint(c),
     capability: { id: capability.id, version: capability.version }, unit: c.unit, verifier: 'field_match',
     evidence_mode: mode, provenance: 'self_reported', independent_status: 'not_established', payment_status: 'not_evaluated',
     date_utc: date.toISOString().slice(0, 10), attempted, retries, accepted,
