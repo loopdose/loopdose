@@ -16,6 +16,42 @@ COST_KEYS = ("provider", "compute", "review", "correction", "other", "setup")
 # Why a receipt replaces an earlier one of the same sender (same as receipt.mjs).
 CORRECTION_REASONS = ("late_error", "cost_correction", "count_correction", "other")
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]{0,79}$")
+# An operator's own route, not in the catalog, is named "own.<name>" (same as receipt.mjs, L199):
+# kept apart, unreviewed, never in a public answer. Its stages go only with route_consent.
+OWN_ROUTE_PREFIX = "own."
+ROUTE_ROLES = ("ocr", "extraction", "model", "review", "tool", "other")
+ROUTE_SOURCES = ("observed", "declared")
+_ROUTE_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,59}$")
+_STAGE_KEYS = ("role", "capability_id", "provider", "version", "source")
+
+
+def is_own_route(capability_id):
+    return isinstance(capability_id, str) and capability_id.startswith(OWN_ROUTE_PREFIX) \
+        and len(capability_id) > len(OWN_ROUTE_PREFIX) and bool(_SLUG.match(capability_id))
+
+
+def validate_route(route):
+    """route: {"stages": [{"role", "source", optional "capability_id", "provider", "version"}]}, 1 to 8 stages.
+    source is "observed" (seen in the run) or "declared" (stated by the operator)."""
+    if not isinstance(route, dict) or set(route) != {"stages"}:
+        raise ContractError("Invalid route")
+    stages = route["stages"]
+    if not isinstance(stages, list) or not 1 <= len(stages) <= 8:
+        raise ContractError("route.stages needs 1 to 8 stages")
+    out = []
+    for st in stages:
+        if not isinstance(st, dict) or set(st) - set(_STAGE_KEYS):
+            raise ContractError("Invalid route stage")
+        if st.get("role") not in ROUTE_ROLES or st.get("source") not in ROUTE_SOURCES:
+            raise ContractError("Invalid route stage role or source")
+        if "capability_id" in st and not _SLUG.match(str(st["capability_id"])):
+            raise ContractError("Invalid route stage capability_id")
+        if "provider" in st and not _ROUTE_NAME.match(str(st["provider"])):
+            raise ContractError("Invalid route stage provider")
+        if "version" in st and (not isinstance(st["version"], str) or not 0 < len(st["version"]) <= 80):
+            raise ContractError("Invalid route stage version")
+        out.append({k: st[k] for k in _STAGE_KEYS if k in st})
+    return {"stages": out}
 
 
 def _micros(v):
@@ -56,7 +92,7 @@ def evaluation_fingerprint(contract):
 
 
 def build_receipt(contract, verification, capability, mode="synthetic_benchmark", currency="USD",
-                  costs=None, retries=0, latency_ms=None, date=None, corrects=None):
+                  costs=None, retries=0, latency_ms=None, date=None, corrects=None, route=None):
     """verification: the result of verify_run on the final attempt of every unit."""
     c = validate_contract(contract)
     v = verification or {}
@@ -106,4 +142,6 @@ def build_receipt(contract, verification, capability, mode="synthetic_benchmark"
     }
     if corrects is not None:
         receipt["corrects"] = {"receipt_id": corrects["receipt_id"], "reason": corrects["reason"]}
+    if route is not None:
+        receipt["route"] = validate_route(route)
     return receipt

@@ -18,6 +18,27 @@ export const CORRECTION_REASONS = ['late_error', 'cost_correction', 'count_corre
 // openly licensed documents; production_reported: the caller's own production run.
 const MODES = ['synthetic_benchmark', 'public_benchmark', 'production_reported'];
 const SLUG = /^[a-z0-9][a-z0-9._-]{0,79}$/;
+// An operator's own route, not in the catalog, is named "own.<name>" (D20, L199).
+// Such receipts are kept apart, marked unreviewed, and never count in any public answer.
+export const OWN_ROUTE_PREFIX = 'own.';
+export const isOwnRoute = id => typeof id === 'string' && id.startsWith(OWN_ROUTE_PREFIX) && id.length > OWN_ROUTE_PREFIX.length && SLUG.test(id);
+// Optional composition of the route, sent only with the operator's separate permission.
+// source says whether the stage was seen in the run (observed) or stated by the operator (declared).
+export const ROUTE_ROLES = ['ocr', 'extraction', 'model', 'review', 'tool', 'other'];
+export const ROUTE_SOURCES = ['observed', 'declared'];
+const ROUTE_NAME = /^[a-z0-9][a-z0-9._-]{0,59}$/;
+export function validateRoute(route) {
+  if (!route || typeof route !== 'object' || Array.isArray(route) || Object.keys(route).some(k => k !== 'stages')) fail('Invalid route');
+  if (!Array.isArray(route.stages) || route.stages.length < 1 || route.stages.length > 8) fail('route.stages needs 1 to 8 stages');
+  return { stages: route.stages.map(st => {
+    if (!st || typeof st !== 'object' || Array.isArray(st) || Object.keys(st).some(k => !['role', 'capability_id', 'provider', 'version', 'source'].includes(k))) fail('Invalid route stage');
+    if (!ROUTE_ROLES.includes(st.role) || !ROUTE_SOURCES.includes(st.source)) fail('Invalid route stage role or source');
+    if (st.capability_id !== undefined && !SLUG.test(String(st.capability_id))) fail('Invalid route stage capability_id');
+    if (st.provider !== undefined && !ROUTE_NAME.test(String(st.provider))) fail('Invalid route stage provider');
+    if (st.version !== undefined && (typeof st.version !== 'string' || !st.version || st.version.length > 80)) fail('Invalid route stage version');
+    return Object.fromEntries(['role', 'capability_id', 'provider', 'version', 'source'].filter(k => st[k] !== undefined).map(k => [k, st[k]]));
+  }) };
+}
 function fail(message) { throw Object.assign(Error(message), { status: 400 }); }
 const micros = v => v === null || (Number.isSafeInteger(v) && v >= 0);
 
@@ -55,7 +76,7 @@ export const outcomeReceiptSchema = {
     receipt_id: { type: 'string', format: 'uuid' },
     contract_fingerprint: { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' },
     evaluation_fingerprint: { type: 'string', pattern: '^sha256:[0-9a-f]{64}$', description: 'Digest of the evaluation rule alone (unit, verifier, fields, min_fields). Runs under the same rule share it whatever their budget or volume. Optional for receipts from older SDKs.' },
-    capability: { type: 'object', additionalProperties: false, required: ['id', 'version'], properties: { id: { type: 'string', pattern: SLUG.source }, version: { type: 'string', maxLength: 80 } } },
+    capability: { type: 'object', additionalProperties: false, required: ['id', 'version'], properties: { id: { type: 'string', pattern: SLUG.source, description: 'A catalog id, or own.<name> for your own route (kept private and unreviewed).' }, version: { type: 'string', maxLength: 80 } } },
     unit: { type: 'string', maxLength: 60 },
     verifier: { const: 'field_match' },
     evidence_mode: { enum: MODES },
@@ -73,13 +94,16 @@ export const outcomeReceiptSchema = {
     full_cost_micros: { type: ['integer', 'null'], minimum: 0 },
     cost_per_accepted_micros: { type: ['integer', 'null'], minimum: 0, description: 'Rounded down. Null if any cost is unknown or nothing was accepted.' },
     latency_ms: { type: ['integer', 'null'], minimum: 0 },
+    route: { type: 'object', additionalProperties: false, required: ['stages'], description: 'Optional stages of the route (OCR, model, review…), sent only with route_consent. Business information of the operator: kept private, never published.',
+      properties: { stages: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'object', additionalProperties: false, required: ['role', 'source'],
+        properties: { role: { enum: ROUTE_ROLES }, capability_id: { type: 'string', pattern: SLUG.source }, provider: { type: 'string', pattern: ROUTE_NAME.source }, version: { type: 'string', maxLength: 80 }, source: { enum: ROUTE_SOURCES, description: 'observed: seen in the run; declared: stated by the operator.' } } } } } },
     corrects: { type: 'object', additionalProperties: false, required: ['receipt_id', 'reason'], description: 'This receipt replaces an earlier receipt you sent for the same capability and contract, for example when an accepted result turned out wrong later. The earlier one stops counting.',
       properties: { receipt_id: { type: 'string', format: 'uuid' }, reason: { enum: CORRECTION_REASONS } } }
   }
 };
 
 // verification: the result of verifyRun on the final attempt of every unit.
-export function buildReceipt({ contract, verification, capability, mode = 'synthetic_benchmark', currency = 'EUR', costs = {}, retries = 0, latency_ms = null, date = new Date(), corrects = undefined }) {
+export function buildReceipt({ contract, verification, capability, mode = 'synthetic_benchmark', currency = 'EUR', costs = {}, retries = 0, latency_ms = null, date = new Date(), corrects = undefined, route = undefined }) {
   const c = validateContract(contract);
   if (!verification || !Number.isInteger(verification.attempted) || verification.attempted < 1 || !Number.isInteger(verification.accepted) || verification.accepted < 0 || verification.accepted > verification.attempted) fail('verification must come from verifyRun');
   if (!capability || !SLUG.test(capability.id || '') || typeof capability.version !== 'string' || !capability.version || capability.version.length > 80) fail('Invalid capability id or version');
@@ -110,6 +134,7 @@ export function buildReceipt({ contract, verification, capability, mode = 'synth
     currency, cost_components_micros: components, full_cost_micros: full,
     cost_per_accepted_micros: full === null || accepted === 0 ? null : Math.floor(full / accepted),
     latency_ms,
-    ...(corrects ? { corrects: { receipt_id: corrects.receipt_id, reason: corrects.reason } } : {})
+    ...(corrects ? { corrects: { receipt_id: corrects.receipt_id, reason: corrects.reason } } : {}),
+    ...(route !== undefined ? { route: validateRoute(route) } : {})
   };
 }

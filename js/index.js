@@ -94,10 +94,13 @@ export class LoopdoseClient {
   // Private, consented self-report of a real run. Sends only the minimized Outcome
   // Receipt (never documents, outputs or the contract text). No account needed. Pass
   // decisionId (from chooseTool) or benchmarkId only when they match this run.
-  submitReceipt(receipt,{consent=false,decisionId,benchmarkId}={}) {
+  // routeConsent: only when the receipt carries route stages (business information, kept private).
+  submitReceipt(receipt,{consent=false,decisionId,benchmarkId,routeConsent=false}={}) {
     if(consent!==true)throw new TypeError('submitReceipt needs consent: true');
+    if(receipt&&typeof receipt==='object'&&receipt.route!==undefined&&routeConsent!==true)throw new TypeError('A receipt with route stages needs routeConsent: true');
     if(!receipt||typeof receipt!=='object'||Array.isArray(receipt))throw new TypeError('Invalid receipt');
     const args={consent:true,receipt};
+    if(receipt.route!==undefined)args.route_consent=true;
     if(decisionId!==undefined)args.decision_id=shortId(decisionId,'decisionId');
     if(benchmarkId!==undefined)args.benchmark_id=shortId(benchmarkId,'benchmarkId');
     return this.#call('submit_outcome_receipt',args,true);

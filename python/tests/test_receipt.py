@@ -95,3 +95,26 @@ class EvaluationFingerprintTest(unittest.TestCase):
         self.assertNotEqual(evaluation_fingerprint({**E, "acceptance": {**E["acceptance"], "min_fields": 3}}), e)
         r = build_receipt(E, {"attempted": 3, "accepted": 2}, CAP)
         self.assertEqual(r["evaluation_fingerprint"], e)
+
+
+class OwnRouteTest(unittest.TestCase):
+    """L199: own routes (own.<name>) and their optional stages, same rules as receipt.mjs."""
+
+    def test_route_is_checked_and_kept(self):
+        from loopdose.receipt import is_own_route
+        self.assertTrue(is_own_route("own.acme-invoices"))
+        self.assertFalse(is_own_route("own."))
+        self.assertFalse(is_own_route("tesseract-ocr"))
+        stages = [{"role": "ocr", "provider": "aws", "version": "2026-11", "source": "declared"}, {"role": "review", "source": "observed"}]
+        r = build_receipt(C, {"attempted": 3, "accepted": 2}, {"id": "own.acme-invoices", "version": "3"}, route={"stages": stages})
+        self.assertEqual(r["route"], {"stages": stages})
+        for bad in ({"stages": []}, {"stages": [{"role": "ocr"}]}, {"stages": [{"role": "magic", "source": "declared"}]},
+                    {"stages": [{"role": "ocr", "source": "declared", "secret": "x"}]}, {"stages": [{"role": "ocr", "source": "declared", "provider": "AWS Inc"}]}):
+            with self.assertRaises(ContractError):
+                build_receipt(C, {"attempted": 3, "accepted": 2}, CAP, route=bad)
+
+    def test_client_needs_route_consent(self):
+        from loopdose import Client
+        r = build_receipt(C, {"attempted": 3, "accepted": 2}, CAP, route={"stages": [{"role": "ocr", "source": "declared"}]})
+        with self.assertRaises(ValueError):
+            Client().submit_receipt(r, consent=True)

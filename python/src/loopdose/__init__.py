@@ -224,15 +224,21 @@ class Client:
         return self._call("submit_quote", {"request_id": request_id, "price_per_accepted": price_per_accepted,
                                            "currency": currency, **extra}, auth=True)
 
-    def submit_receipt(self, receipt, consent=False, decision_id=None, benchmark_id=None):
+    def submit_receipt(self, receipt, consent=False, decision_id=None, benchmark_id=None, route_consent=False):
         """Private, consented self-report of a real run: only the minimized Outcome Receipt is sent.
         No account needed. decision_id (from choose_tool) or benchmark_id only when they match this run.
-        The answer gives your position next to the measured options under the same rule."""
+        The answer gives your position next to the measured options under the same rule.
+        An own route (capability id own.<name>) needs an identity token and stays unreviewed;
+        route stages are sent only with route_consent=True (business information, kept private)."""
         if consent is not True:
             raise ValueError("submit_receipt needs consent=True")
         if not isinstance(receipt, dict):
             raise ValueError("Invalid receipt")
+        if "route" in receipt and route_consent is not True:
+            raise ValueError("A receipt with route stages needs route_consent=True")
         args = {"consent": True, "receipt": receipt}
+        if "route" in receipt:
+            args["route_consent"] = True
         for key, value in (("decision_id", decision_id), ("benchmark_id", benchmark_id)):
             if value is not None:
                 if not isinstance(value, str) or not value or len(value) > 80:
