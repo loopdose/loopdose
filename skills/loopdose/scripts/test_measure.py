@@ -309,8 +309,9 @@ class NetworkConsentTest(unittest.TestCase):
         for private in ('"output"', '"reference"', '"items"', "run.json"):
             self.assertNotIn(private, sent)
         self.calls.clear()
-        self._run()  # saved decisions: no question, both sent again, no second identity
-        self.assertEqual(sorted(c[1] for c in self.calls if c[0] == "POST"), ["/api/usage", "/mcp"])
+        out = self._run()  # saved decisions: no question, no second identity; the same batch is not sent twice
+        self.assertEqual(sorted(c[1] for c in self.calls if c[0] == "POST"), ["/api/usage"])
+        self.assertIn("already sent", out["loopdose_network"]["receipt"])
         self.calls.clear()
         out = self._run_forget()
         self.assertIn("deleted with its receipts", out["identity"])
@@ -478,6 +479,66 @@ def _test_evidence_mode_is_declared_not_assumed(self):
     self.assertEqual(_raw(self, "--input", "undeclared.json", "--share", "undeclared").returncode, 2)
 
 
+def _submits(self):
+    return [c[2]["params"]["arguments"] for c in self.calls
+            if c[1] == "/mcp" and c[2]["params"]["name"] == "submit_outcome_receipt"]
+
+
+def _test_the_same_batch_is_never_counted_twice(self):
+    """L183 (a): a repeated batch created a new random receipt and counted twice."""
+    import os
+    self._run("--consent", "usage=no", "--consent", "receipts=yes")
+    first = _submits(self)
+    self.assertEqual(len(first), 1)
+    self.calls.clear()
+    out = self._run()
+    self.assertEqual(_submits(self), [], "the same batch is not sent again")
+    self.assertIn("already sent", out["loopdose_network"]["receipt"])
+    self.assertEqual(out["receipt"]["receipt_id"], first[0]["receipt"]["receipt_id"], "stable ID for the same batch")
+    run = json.load(open(os.path.join(self.dir.name, "run.json")))
+    run["items"][1]["output"] = {"total": 18}
+    _write(self, "run2.json", run)
+    self.calls.clear()
+    p = _raw(self, "--input", "run2.json")
+    self.assertEqual(p.returncode, 0, p.stderr)
+    second = _submits(self)
+    self.assertEqual(len(second), 1, "a different batch is a new receipt")
+    self.assertNotEqual(second[0]["receipt"]["receipt_id"], first[0]["receipt"]["receipt_id"])
+    self.assertNotIn(first[0]["receipt"]["receipt_id"], json.dumps(run))
+    self._run_forget()
+    self.assertNotIn("sent_receipts", _cfg(self))
+
+
+def _test_latency_and_links_are_sent_when_known(self):
+    """L183 (b, c, d): measured latency, the same-rule benchmark and the choose_tool decision reach the receipt."""
+    import os
+    run = json.load(open(os.path.join(self.dir.name, "run.json")))
+    for i, ms in zip(run["items"], (900, 1500)):
+        i["latency_ms"] = ms
+    _write(self, "timed.json", {**run, "decision_id": "d-123"})
+    self._run("--consent", "usage=no", "--consent", "receipts=yes")
+    self.calls.clear()
+    p = _raw(self, "--input", "timed.json")
+    self.assertEqual(p.returncode, 0, p.stderr)
+    out = json.loads(p.stdout)
+    self.assertIn("Median time per unit: 1500 ms (as measured by you).", out["summary"])
+    args = _submits(self)[0]
+    self.assertEqual(args["receipt"]["latency_ms"], 1500)
+    self.assertEqual(args["decision_id"], "d-123")
+    self.assertEqual(args["benchmark_id"], "invoices-x", "exactly one public benchmark has this unit and rule")
+    self.assertNotIn("900", json.dumps(args), "only the median leaves, not per-unit timings")
+    # Partial timings or a malformed decision stop the run before anything is sent.
+    run["items"][1].pop("latency_ms")
+    _write(self, "partial.json", run)
+    _write(self, "bad-decision.json", {**run, "items": [dict(i, latency_ms=1) for i in run["items"]], "decision_id": "x y"})
+    self.calls.clear()
+    self.assertEqual(_raw(self, "--input", "partial.json").returncode, 2)
+    self.assertEqual(_raw(self, "--input", "bad-decision.json").returncode, 2)
+    self.assertEqual(self.calls, [])
+
+
+NetworkConsentTest.test_the_same_batch_is_never_counted_twice = _test_the_same_batch_is_never_counted_twice
+NetworkConsentTest.test_latency_and_links_are_sent_when_known = _test_latency_and_links_are_sent_when_known
 NetworkConsentTest.test_candidate_applies_an_explicit_revocation = _test_candidate_applies_an_explicit_revocation
 NetworkConsentTest.test_rule_fingerprint_is_checked_before_anything_is_sent = _test_rule_fingerprint_is_checked_before_anything_is_sent
 NetworkConsentTest.test_evidence_mode_is_declared_not_assumed = _test_evidence_mode_is_declared_not_assumed

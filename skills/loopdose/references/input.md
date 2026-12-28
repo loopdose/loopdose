@@ -12,6 +12,10 @@ Declare where the batch comes from in `evidence_mode`: `production_reported` for
 real work, `synthetic_benchmark` for a synthetic or benchmark sample (such as the public
 Challenge invoices). Without it the result is shown as production but marked as assumed,
 no receipt is sent and no shareable result is written.
+Optional: `decision_id`, the ID from the `choose_tool` answer this batch followed; and
+`latency_ms` on every unit (milliseconds, failures included) if you timed them. Only the
+median per unit is sent, never per-unit timings; timings on some units only are rejected.
+The same batch always gets the same receipt ID and is sent once; a changed batch is a new receipt.
 Do not put personal identifiers in capability IDs, versions, task names or units.
 
 ```json
@@ -29,8 +33,8 @@ Do not put personal identifiers in capability IDs, versions, task names or units
   "evidence_mode": "production_reported",
   "currency": "EUR",
   "items": [
-    {"id": "1", "reference": {"total": 12}, "output": {"total": 12}},
-    {"id": "2", "reference": {"total": 18}, "output": {}}
+    {"id": "1", "reference": {"total": 12}, "output": {"total": 12}, "latency_ms": 900},
+    {"id": "2", "reference": {"total": 18}, "output": {}, "latency_ms": 1500}
   ],
   "retries": 0,
   "costs": {
