@@ -61,17 +61,58 @@ npx skills add loopdose/loopdose --skill loopdose
 
 Choose only the agent(s) you want to use. The Skill uses the published Python SDK for local measurement; no Loopdose account or provider keys are required for the local demo. The `skills` CLI offers optional installation telemetry; to opt out, prefix the command with `DISABLE_TELEMETRY=1`. For the local recipe and consent controls, see the [Skill instructions](skills/loopdose/SKILL.md).
 
-## Loopdose Challenge: what does a correct result cost?
+## Loopdose Challenge: can you get more correct results for the same effort?
 
-Reproduce the [20 synthetic invoice experiment](https://github.com/loopdose/benchmarks/tree/main/evaluation/invoices-pdf-v1) before measuring your own task. From a checkout of [loopdose/benchmarks](https://github.com/loopdose/benchmarks), with Python 3, Node 22+, Poppler and Tesseract English data installed:
+**Pick one of two ways to get a useful decision, privately.** No Loopdose account, provider key, paid service or result upload is required for the local experiments below.
+
+### 1. Beat the benchmark — compare routes on the same 20 invoices
+
+Your target: **at least 18 of 20 invoices correct (90%)**, with the invoice reference, date and gross amount all correct. Can you reach that target with fewer retries or less machine time per accepted invoice? If you know all costs, compare cost per accepted result too.
+
+Use the [frozen synthetic invoice experiment](https://github.com/loopdose/benchmarks/tree/main/evaluation/invoices-pdf-v1). Install Python 3, Node 22+, Poppler (`pdftotext`, `pdftoppm`) and Tesseract with English data if not already available. From a terminal where you may create a new checkout:
 
 ```sh
+git clone --depth 1 https://github.com/loopdose/benchmarks.git
+cd benchmarks
+git rev-parse HEAD
 python3 evaluation/invoices-pdf-v1/run.py --cycle "$(date +%F)"
 ```
 
-The runner verifies the frozen fixtures against their checksums and compares three local routes using the same acceptance rule. Outputs are local and review-only; a repeated cycle reuses completed jobs. No account, provider key, paid service or upload is required. The small synthetic sample is not a prediction for your documents; compute and review costs are not measured.
+If Git is unavailable, download the repository archive from GitHub and record the revision from which you downloaded it. The runner checks all 20 frozen fixtures and uses the same acceptance rule for Poppler, Tesseract and the text-first/OCR-fallback route.
 
-Next, use the [same Agent Skill](skills/loopdose/SKILL.md) with your own acceptance rule and samples. Share a result or rule only voluntarily and with the separate consent described there.
+**Make a decision from your own run:**
+
+- Discard any route below 18 accepted invoices, even if it is faster.
+- For routes that qualify, divide each route's measured seconds by its accepted count; compare these numbers on the same machine and record retry counts. This measures machine time, not monetary cost.
+- Try a different local tool version or route if useful, keeping the frozen fixtures and rule unchanged; document the change, and compare against a baseline rerun under the same conditions. A repeated cycle with unchanged code and environment reuses completed jobs; use a new date for a fresh unchanged run.
+
+The terminal prints the review-only run directory. Keep its `results.json` and corresponding `jobs/` locally: they already contain counts, runtimes, tool versions, rule and dataset fingerprints, and synthetic receipts. They do not measure compute, review or full costs. Do not treat this synthetic set as proof of performance on real invoices or upload it as a production receipt.
+
+### 2. Measure your own workflow — is a candidate actually better?
+
+Use the [existing Agent Skill](skills/loopdose/SKILL.md) with a genuine batch you already processed. Fix your acceptance rule, keep the same reference sample for both routes, include failures and retries, and enter only actual known costs. See the [local JSON input format](skills/loopdose/references/input.md). Keep your input files outside shared repositories. This path does not run providers or spend money for you.
+
+If the Python SDK is not installed, review and install the published package (`loopdose>=0.6.0,<0.7`) in a virtual environment of your choice. From this SDK checkout, run the fictional demo first if helpful:
+
+```sh
+python3 skills/loopdose/scripts/measure.py --demo
+```
+
+Then run the comparison of your real, locally prepared batches. For now, keep both statistics and receipt sharing explicitly disabled and use a separate temporary configuration directory:
+
+```sh
+QA_CONFIG="$(mktemp -d)"
+LOOPDOSE_CONFIG_DIR="$QA_CONFIG" LOOPDOSE_USAGE_STATS=0 LOOPDOSE_SHARE_RECEIPTS=0 \
+  python3 skills/loopdose/scripts/measure.py --input own-run.json --candidate candidate-run.json
+```
+
+You get accepted counts, whether each route meets your minimum, and cost per accepted result when every cost component is known. If a cost is missing, the full cost and cost difference stay unknown. Keep the report private; use it to retain your incumbent, investigate a failure, or trial an alternative under the same rule.
+
+### What participation will improve
+
+A useful result for you comes first. If you choose to contribute when contribution validation is enabled, a reproducible synthetic run can improve the reference evidence (including failed routes and version differences). An authorized, minimized receipt from a genuine workflow can improve future comparable references when enough independent operators have contributed. No documents, original field values, keys or unit IDs are needed. Neither contribution is a purchase, certification or a guaranteed saving.
+
+**Current pilot:** run locally and retain your results. Result submission and public contribution invitations remain paused while consent and evidence-provenance checks are being validated. No leaderboard, automatic upload or payment.
 
 ## Portable Agent Plugin (Cursor / Grok Build)
 
