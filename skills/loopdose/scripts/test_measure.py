@@ -561,9 +561,45 @@ def _test_receipts_permission_follows_the_rule_not_the_budget(self):
     self.assertEqual(self._run()["loopdose_network"]["receipt"], "sent (pseudonymous identity)")
 
 
+def _test_a_comparison_sends_both_receipts_only_with_a_saved_permission(self):
+    """L200: --candidate sends the baseline and the candidate receipts, under one rule, only when receipts are
+    already allowed; it never asks, and an undeclared evidence_mode keeps both local."""
+    import os
+    run = json.load(open(os.path.join(self.dir.name, "run.json")))
+    cand = {**run, "capability": {"id": "tesseract-ocr", "version": "5.4.0"},
+            "items": [dict(i, output=i["reference"]) for i in run["items"]]}
+    _write(self, "cand.json", cand)
+    p = _raw(self, "--input", "run.json", "--candidate", "cand.json")
+    self.assertEqual(p.returncode, 0, p.stderr)
+    self.assertEqual(json.loads(p.stdout)["loopdose_network"]["sent"], "nothing")
+    self.assertEqual(self.calls, [], "no saved permission: nothing leaves")
+    p = _raw(self, "--input", "run.json", "--candidate", "cand.json", "--consent", "usage=no", "--consent", "receipts=yes")
+    self.assertEqual(p.returncode, 0, p.stderr)
+    net = json.loads(p.stdout)["loopdose_network"]
+    self.assertEqual(net["baseline"]["receipt"], "sent (pseudonymous identity)")
+    self.assertEqual(net["candidate"]["receipt"], "sent (pseudonymous identity)")
+    sent = [a["receipt"] for a in _submits(self)]
+    self.assertEqual([r["capability"]["version"] for r in sent], ["5.3.4", "5.4.0"])
+    self.assertEqual(len({r["evaluation_fingerprint"] for r in sent}), 1, "one rule for both")
+    self.assertNotEqual(sent[0]["receipt_id"], sent[1]["receipt_id"])
+    # The same comparison again is never counted twice.
+    self.calls.clear()
+    net = json.loads(_raw(self, "--input", "run.json", "--candidate", "cand.json").stdout)["loopdose_network"]
+    self.assertTrue(net["baseline"]["receipt"].startswith("already sent"))
+    self.assertTrue(net["candidate"]["receipt"].startswith("already sent"))
+    self.assertEqual(_submits(self), [])
+    # Without evidence_mode declared in both batches, both stay local.
+    _write(self, "undeclared.json", {k: v for k, v in cand.items() if k != "evidence_mode"} | {"capability": {"id": "tesseract-ocr", "version": "5.5.0"}})
+    self.calls.clear()
+    net = json.loads(_raw(self, "--input", "run.json", "--candidate", "undeclared.json").stdout)["loopdose_network"]
+    self.assertTrue(net["receipts"].startswith("kept local"))
+    self.assertEqual(_submits(self), [])
+
+
 NetworkConsentTest.test_the_same_batch_is_never_counted_twice = _test_the_same_batch_is_never_counted_twice
 NetworkConsentTest.test_latency_and_links_are_sent_when_known = _test_latency_and_links_are_sent_when_known
 NetworkConsentTest.test_candidate_applies_an_explicit_revocation = _test_candidate_applies_an_explicit_revocation
 NetworkConsentTest.test_rule_fingerprint_is_checked_before_anything_is_sent = _test_rule_fingerprint_is_checked_before_anything_is_sent
 NetworkConsentTest.test_evidence_mode_is_declared_not_assumed = _test_evidence_mode_is_declared_not_assumed
 NetworkConsentTest.test_receipts_permission_follows_the_rule_not_the_budget = _test_receipts_permission_follows_the_rule_not_the_budget
+NetworkConsentTest.test_a_comparison_sends_both_receipts_only_with_a_saved_permission = _test_a_comparison_sends_both_receipts_only_with_a_saved_permission

@@ -424,6 +424,20 @@ def _context(run):
         return None
 
 
+def _send_one(c, run, receipt, context):
+    """Send one batch's receipt under a saved permission; the same batch is never counted twice."""
+    receipt["receipt_id"] = receipt_id(c, run)
+    sent = c.setdefault("sent_receipts", {})
+    if receipt["receipt_id"] in sent:
+        return {"receipt": "already sent on " + sent[receipt["receipt_id"]] + ": the same batch is never counted twice"}
+    out = send_receipt(receipt, _identity_token(c), decision_id(run), same_rule_benchmark(context))
+    if out["receipt"].startswith("sent"):
+        sent[receipt["receipt_id"]] = receipt["date_utc"]
+        for old in list(sent)[:-SENT_LIMIT]:
+            sent.pop(old)
+    return out
+
+
 def compare(first, second, *, demo=False):
     a, sa = measure(first, demo=demo)
     b, sb = measure(second, demo=demo)
@@ -509,12 +523,34 @@ def main():
                 first = with_rule(first, shared)
             if args.candidate:
                 second = load(args.candidate)
-                result = compare(first, with_rule(second, shared) if shared else second)
-                # A comparison sends nothing, but an explicit decision (a revocation above all) is saved.
+                second = with_rule(second, shared) if shared else second
+                result = compare(first, second)
+                # Both batches share one rule, so one saved decision covers them. A comparison never
+                # asks; it sends only what the operator already allowed, both receipts or neither (L200).
+                a, b = result["baseline"], result["candidate"]
+                fp = consent_key(a)
+                legacy = a["contract_fingerprint"] if fp != a["contract_fingerprint"] else None
+                c = load_consent()
+                retry_pending_forget(c)
                 if choices:
-                    c = load_consent()
-                    save_consent(decide(c, choices.get("usage"), choices.get("receipts"),
-                                        consent_key(result["baseline"])))
+                    c = decide(c, choices.get("usage"), choices.get("receipts"), fp)
+                    save_consent(c)
+                network = {}
+                if usage_allowed(c):
+                    network["usage_stats"] = send_usage(c)
+                if receipts_allowed(c, fp, legacy):
+                    if not (evidence_mode(first)[1] and evidence_mode(second)[1]):
+                        network["receipts"] = ("kept local: declare evidence_mode (" + " or ".join(EVIDENCE_MODES) +
+                                               ") in both batches before receipts can be sent")
+                    else:
+                        note = ensure_identity(c)
+                        context = _context(first)
+                        network["baseline"] = _send_one(c, first, a, context)
+                        network["candidate"] = _send_one(c, second, b, context)
+                        save_consent(c)
+                        if note:
+                            network["identity"] = note
+                result["loopdose_network"] = network or {"sent": "nothing", "how_to_join": JOIN}
             else:
                 receipt, _ = measure(first)
                 if shared and receipt["contract_fingerprint"] != shared["result"]["contract_fingerprint"]:
@@ -546,20 +582,13 @@ def main():
                 elif receipts_allowed(c, fp, legacy):
                     note = ensure_identity(c)
                     receipt["receipt_id"] = receipt_id(c, first)
-                    sent = c.setdefault("sent_receipts", {})
-                    if receipt["receipt_id"] in sent:
-                        network["receipt"] = ("already sent on " + sent[receipt["receipt_id"]] +
-                                              ": the same batch is never counted twice")
+                    if receipt["receipt_id"] in c.get("sent_receipts", {}):
+                        network.update(_send_one(c, first, receipt, None))
                     else:
                         context = _context(first)
                         if args.compare:
                             result["public_context"] = context or {"status": "unavailable"}
-                        network.update(send_receipt(receipt, _identity_token(c), decision_id(first),
-                                                    same_rule_benchmark(context)))
-                        if network["receipt"].startswith("sent"):
-                            sent[receipt["receipt_id"]] = receipt["date_utc"]
-                            for old in list(sent)[:-SENT_LIMIT]:
-                                sent.pop(old)
+                        network.update(_send_one(c, first, receipt, context))
                     save_consent(c)
                     if note:
                         network["identity"] = note
