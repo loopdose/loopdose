@@ -118,3 +118,17 @@ class OwnRouteTest(unittest.TestCase):
         r = build_receipt(C, {"attempted": 3, "accepted": 2}, CAP, route={"stages": [{"role": "ocr", "source": "declared"}]})
         with self.assertRaises(ValueError):
             Client().submit_receipt(r, consent=True)
+
+
+class ConditionsTest(unittest.TestCase):
+    """L201: sample conditions and cost basis, same rules as receipt.mjs."""
+
+    def test_conditions_are_checked_and_kept(self):
+        c = {"document_quality": "degraded", "languages": ["es", "en"], "period_start": "2026-12-01",
+             "period_end": "2026-12-27", "cost_basis": "invoice"}
+        r = build_receipt(C, {"attempted": 3, "accepted": 2}, CAP, conditions=c)
+        self.assertEqual(r["conditions"], {**c, "languages": ["en", "es"]})
+        for bad in ({}, {"document_quality": "great"}, {"languages": ["ES"]}, {"languages": []}, {"cost_basis": "free"},
+                    {"period_start": "2026-13-01"}, {"period_start": "2026-12-10", "period_end": "2026-12-01"}, {"secret": 1}):
+            with self.assertRaises(ContractError):
+                build_receipt(C, {"attempted": 3, "accepted": 2}, CAP, conditions=bad)

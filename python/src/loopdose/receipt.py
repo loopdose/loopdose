@@ -25,6 +25,42 @@ _ROUTE_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,59}$")
 _STAGE_KEYS = ("role", "capability_id", "provider", "version", "source")
 
 
+# Sample conditions and cost basis (same as receipt.mjs, L201).
+DOCUMENT_QUALITY = ("clean", "mixed", "degraded", "unknown")
+COST_BASIS = ("invoice", "list_price", "estimate", "unknown")
+_LANG = re.compile(r"^[a-z]{2,3}$")
+_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_COND_KEYS = ("document_quality", "languages", "period_start", "period_end", "cost_basis")
+
+
+def validate_conditions(c):
+    """{"document_quality", "languages", "period_start", "period_end", "cost_basis"}, all optional, at least one.
+    cost_basis: invoice (amount billed), list_price (published prices x usage) or estimate."""
+    import datetime
+    if not isinstance(c, dict) or not c or set(c) - set(_COND_KEYS):
+        raise ContractError("Invalid conditions")
+    if "document_quality" in c and c["document_quality"] not in DOCUMENT_QUALITY:
+        raise ContractError("Invalid conditions.document_quality")
+    if "cost_basis" in c and c["cost_basis"] not in COST_BASIS:
+        raise ContractError("Invalid conditions.cost_basis")
+    if "languages" in c:
+        langs = c["languages"]
+        if not isinstance(langs, list) or not 1 <= len(langs) <= 10 or len(set(langs)) != len(langs) \
+                or any(not isinstance(l, str) or not _LANG.match(l) for l in langs):
+            raise ContractError("Invalid conditions.languages")
+    for k in ("period_start", "period_end"):
+        if k in c:
+            if not isinstance(c[k], str) or not _DAY.match(c[k]):
+                raise ContractError("Invalid conditions." + k)
+            try:
+                datetime.date.fromisoformat(c[k])
+            except ValueError:
+                raise ContractError("Invalid conditions." + k)
+    if "period_start" in c and "period_end" in c and c["period_start"] > c["period_end"]:
+        raise ContractError("conditions.period_start is after period_end")
+    return {k: (sorted(c[k]) if k == "languages" else c[k]) for k in _COND_KEYS if k in c}
+
+
 def is_own_route(capability_id):
     return isinstance(capability_id, str) and capability_id.startswith(OWN_ROUTE_PREFIX) \
         and len(capability_id) > len(OWN_ROUTE_PREFIX) and bool(_SLUG.match(capability_id))
@@ -92,7 +128,7 @@ def evaluation_fingerprint(contract):
 
 
 def build_receipt(contract, verification, capability, mode="synthetic_benchmark", currency="USD",
-                  costs=None, retries=0, latency_ms=None, date=None, corrects=None, route=None):
+                  costs=None, retries=0, latency_ms=None, date=None, corrects=None, route=None, conditions=None):
     """verification: the result of verify_run on the final attempt of every unit."""
     c = validate_contract(contract)
     v = verification or {}
@@ -144,4 +180,6 @@ def build_receipt(contract, verification, capability, mode="synthetic_benchmark"
         receipt["corrects"] = {"receipt_id": corrects["receipt_id"], "reason": corrects["reason"]}
     if route is not None:
         receipt["route"] = validate_route(route)
+    if conditions is not None:
+        receipt["conditions"] = validate_conditions(conditions)
     return receipt

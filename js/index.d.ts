@@ -20,7 +20,7 @@ export function contractFingerprint(contract:TaskContract):string;
 export const EVALUATION_VERSION: string;
 export function evaluationDefinition(contract:TaskContract):{version:string; unit:string; acceptance:{verifier:'field_match'; fields:unknown[]; min_fields:number}};
 export function evaluationFingerprint(contract:TaskContract):string;
-export function buildReceipt(input:{contract:TaskContract; verification:VerifyResult; capability:{id:string;version:string}; mode?:'synthetic_benchmark'|'production_reported'; currency?:'EUR'|'USD'; costs?:Partial<Record<CostKey,number|null>>; retries?:number; latency_ms?:number|null; date?:Date; route?:{stages:{role:'ocr'|'extraction'|'model'|'review'|'tool'|'other'; capability_id?:string; provider?:string; version?:string; source:'observed'|'declared'}[]}}):OutcomeReceipt;
+export function buildReceipt(input:{contract:TaskContract; verification:VerifyResult; capability:{id:string;version:string}; mode?:'synthetic_benchmark'|'production_reported'; currency?:'EUR'|'USD'; costs?:Partial<Record<CostKey,number|null>>; retries?:number; latency_ms?:number|null; date?:Date; conditions?:{document_quality?:'clean'|'mixed'|'degraded'|'unknown'; languages?:string[]; period_start?:string; period_end?:string; cost_basis?:'invoice'|'list_price'|'estimate'|'unknown'}; route?:{stages:{role:'ocr'|'extraction'|'model'|'review'|'tool'|'other'; capability_id?:string; provider?:string; version?:string; source:'observed'|'declared'}[]}}):OutcomeReceipt;
 export function normNumber(v:unknown):number|null;
 export function normDate(v:unknown):string|null;
 export function normId(v:unknown):string|null;
