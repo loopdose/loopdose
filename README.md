@@ -61,6 +61,8 @@ npx skills add loopdose/loopdose --skill loopdose
 
 Choose only the agent(s) you want to use. The Skill uses the published Python SDK for local measurement; no Loopdose account or provider keys are required for the local demo. The `skills` CLI offers optional installation telemetry; to opt out, prefix the command with `DISABLE_TELEMETRY=1`. For the local recipe and consent controls, see the [Skill instructions](skills/loopdose/SKILL.md).
 
+**Discover and activate without a forced prompt:** [try the no-install read-only decision and optional project rule](https://loopdose.com/quickstart.md). This is for an operator who wants a tool to be considered when a cost/quality task arises, not a requirement to use Loopdose on every task.
+
 ## Loopdose Challenge: can you get more correct results for the same effort?
 
 ### For an agent: solve the operator's task, not a leaderboard
