@@ -25,13 +25,13 @@ Return a concise decision to the operator: the acceptance rule and observed resu
 ## First useful result: your own workflow
 
 1. Ask for the unit, verified reference fields, minimum acceptance rate (if any), currency and cost scope. Fix the rule before examining the results. Currently the SDK verifier supports `field_match` only. If the task cannot be evaluated that way, explain the limit; do not fabricate an acceptance rule.
-2. When Python is permitted, use the existing open SDK (0.6.0 or later). If the operator wants a fictional rehearsal and the SDK is installed, run the bundled example from the skill folder:
+2. When Python is permitted, use the existing open SDK (0.7.0 or later). If the operator wants a fictional rehearsal and the SDK is installed, run the bundled example from the skill folder:
 
    ```sh
    python3 scripts/measure.py --demo
    ```
 
-   If the SDK is absent, offer an operator-approved install of `loopdose>=0.6.0,<0.7` in a virtual environment. No provider keys or Loopdose account are required for local verification. The example uses fictional data and costs; never send its receipt to Loopdose.
+   If the SDK is absent, offer an operator-approved install of `loopdose>=0.7.0,<0.8` in a virtual environment. No provider keys or Loopdose account are required for local verification. The example uses fictional data and costs; never send its receipt to Loopdose.
 3. For an existing real batch, prepare a local JSON file with the contract, the currency, one final outcome per distinct unit and the actual total costs of all attempts (including retries and failures), in currency units. If `choose_tool` was used, reuse the contract it returned. Run:
 
    ```sh
@@ -47,6 +47,7 @@ Return a concise decision to the operator: the acceptance rule and observed resu
 - `python3 scripts/measure.py --input own-run.json --compare` downloads Loopdose's public benchmarks and matches them on the operator's machine: nothing about the operator is sent. Show it as context, never as proof: another sample and possibly another rule; benchmark costs count provider fees only unless stated.
 - References from other operators under the same rule are offered in exchange for their own minimized receipts, once at least three independent operators share that contract; until then none are shown. On the first run, ask the operator once, in plain words, two separate questions: (1) anonymous usage statistics (that a run happened, its environment and a random install ID; no data), and (2) sending this contract's minimized receipts (counts and costs only) to get those references. Never answer for them.
 - Save their answer with `--consent usage=yes|no` and `--consent receipts=yes|no` (receipts are saved per evaluation rule, so the same rule with another budget or volume does not ask again). Later runs follow the saved decision without asking again; they can change it any time. In a terminal the script asks by itself.
+- Route stages (which OCR, model or review the route uses) are a third, separate permission: send them only after the operator says so (`--consent route=yes`); never ask on your own initiative. Sample `conditions` travel with the receipt. See [input](references/input.md).
 - Unattended with no saved decision: run locally and send nothing; the output says how to join. In CI nothing is sent unless the operator set `LOOPDOSE_USAGE_STATS=1` or `LOOPDOSE_SHARE_RECEIPTS=1` beforehand; CI is counted apart.
 - With the receipts permission the script creates a pseudonymous identity (no email, no password), says so, and saves it locally so receipts count as one contributor; `--forget-identity` deletes it and its receipts. In CI it creates none: pass `LOOPDOSE_IDENTITY_TOKEN` as a secret or receipts go without identity.
 - The batch declares `evidence_mode`: `production_reported` for the operator's real work, `synthetic_benchmark` for a synthetic or benchmark sample such as the public Challenge. Ask the operator; never assume it. Without it the result is marked as assumed and no receipt or shareable result leaves the machine.

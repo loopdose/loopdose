@@ -28,7 +28,7 @@ JOIN = ("Nothing was sent. To take part in references from other operators under
 IDENTITY_NOTE = ("A pseudonymous Loopdose identity (no email, no password) was created so these receipts count as one "
                  "contributor, and saved in {file}. Remove it and its receipts with --forget-identity.")
 SKILL_URL = "https://loopdose.com/skills/loopdose/SKILL.md?via=shared"
-SDK_RANGE = "loopdose>=0.6.0,<0.7"
+SDK_RANGE = "loopdose>=0.7.0,<0.8"
 
 COMPONENTS = ("provider", "compute", "review", "correction", "other", "setup")
 DECISION_ID = re.compile(r"^[A-Za-z0-9-]{1,36}$")
@@ -132,7 +132,7 @@ def measure(run, *, demo=False):
         contract, result, run.get("capability", {"id": "own-workflow", "version": "1"}),
         mode="synthetic_benchmark" if demo else evidence_mode(run)[0],
         currency=run["currency"], costs=_costs(run), retries=run.get("retries", 0),
-        latency_ms=latency(items),
+        latency_ms=latency(items), conditions=run.get("conditions"),
     )
     return receipt, sample
 
@@ -280,7 +280,7 @@ def receipts_allowed(c, fingerprint, legacy=None):
     return saved.get(legacy) if v is None and legacy else v
 
 
-def decide(c, usage=None, receipts=None, fingerprint=None):
+def decide(c, usage=None, receipts=None, fingerprint=None, route=None):
     """Record the operator's decision; a usage yes gets a random install ID (no other identity)."""
     if usage is not None:
         c["usage_stats"] = usage
@@ -292,6 +292,10 @@ def decide(c, usage=None, receipts=None, fingerprint=None):
         if not fingerprint:
             raise ValueError("A receipts decision needs --input (it is saved per evaluation rule)")
         c.setdefault("receipts", {})[fingerprint] = receipts
+    if route is not None:
+        if not fingerprint:
+            raise ValueError("A route decision needs --input (it is saved per evaluation rule)")
+        c.setdefault("routes", {})[fingerprint] = route
     c["version"] = 1
     return c
 
@@ -392,12 +396,27 @@ def retry_pending_forget(c):
     save_consent(c)
 
 
-def send_receipt(receipt, token=None, decision=None, benchmark=None):
+def route_stages(c, run, fingerprint):
+    """The batch's route stages, only with the separate route permission (business information, L199).
+    Saved per evaluation rule with --consent route=yes, or LOOPDOSE_SHARE_ROUTE=1; never asked."""
+    if "route" not in run:
+        return None
+    env = _env_flag("LOOPDOSE_SHARE_ROUTE")
+    allowed = env if env is not None else c.get("routes", {}).get(fingerprint)
+    if not allowed:
+        return None
+    from loopdose.receipt import validate_route
+    return validate_route(run["route"])
+
+
+def send_receipt(receipt, token=None, decision=None, benchmark=None, route=None):
     try:
         from loopdose import Client
+        if route is not None:
+            receipt = {**receipt, "route": route}
         r = Client(endpoint=ENDPOINT + "/mcp", timeout=10, user_agent="loopdose-recipe/1",
                    identity_token=token).submit_receipt(receipt, consent=True, decision_id=decision,
-                                                        benchmark_id=benchmark)
+                                                        benchmark_id=benchmark, route_consent=route is not None)
         return {"receipt": "sent" + (" (pseudonymous identity)" if token else " (anonymous)"),
                 "position": r.get("position"), "decision": r.get("decision"),
                 **({"benchmark_id": benchmark} if benchmark else {})}
@@ -442,7 +461,12 @@ def _send_one(c, run, receipt, context):
     sent = c.setdefault("sent_receipts", {})
     if receipt["receipt_id"] in sent:
         return {"receipt": "already sent on " + sent[receipt["receipt_id"]] + ": the same batch is never counted twice"}
-    out = send_receipt(receipt, _identity_token(c), decision_id(run), same_rule_benchmark(context))
+    route = route_stages(c, run, consent_key(receipt))
+    out = send_receipt(receipt, _identity_token(c), decision_id(run), same_rule_benchmark(context), route)
+    if route is not None and out["receipt"].startswith("sent"):
+        out["route"] = "sent (" + str(len(route["stages"])) + " stages)"
+    elif "route" in run:
+        out["route"] = "kept local: allow it with --consent route=yes"
     if out["receipt"].startswith("sent"):
         sent[receipt["receipt_id"]] = receipt["date_utc"]
         for old in list(sent)[:-SENT_LIMIT]:
@@ -503,7 +527,7 @@ def main():
     parser.add_argument("--share", type=Path, help="Write a minimized shareable result (.json and .md) here")
     parser.add_argument("--rule", type=Path, help="Use the rule of a shared result for your own batch")
     parser.add_argument("--compare", action="store_true", help="Download our public benchmarks and match them here (sends nothing about you)")
-    parser.add_argument("--consent", action="append", default=[], metavar="usage=yes|no or receipts=yes|no",
+    parser.add_argument("--consent", action="append", default=[], metavar="usage=yes|no, receipts=yes|no or route=yes|no",
                         help="Save a decision once; receipts are saved per evaluation rule")
     parser.add_argument("--forget-identity", action="store_true", help="Delete the pseudonymous identity and its receipts")
     args = parser.parse_args()
@@ -521,8 +545,8 @@ def main():
     choices = {}
     for item in args.consent:
         k, _, v = item.partition("=")
-        if k not in ("usage", "receipts") or v not in ("yes", "no"):
-            parser.error("--consent takes usage=yes|no or receipts=yes|no")
+        if k not in ("usage", "receipts", "route") or v not in ("yes", "no"):
+            parser.error("--consent takes usage=yes|no, receipts=yes|no or route=yes|no")
         choices[k] = v == "yes"
     try:
         if args.demo:
@@ -545,7 +569,7 @@ def main():
                 c = load_consent()
                 retry_pending_forget(c)
                 if choices:
-                    c = decide(c, choices.get("usage"), choices.get("receipts"), fp)
+                    c = decide(c, choices.get("usage"), choices.get("receipts"), fp, choices.get("route"))
                     save_consent(c)
                 network = {}
                 if usage_allowed(c):
@@ -578,7 +602,7 @@ def main():
                 c = load_consent()
                 retry_pending_forget(c)
                 if choices:
-                    c = decide(c, choices.get("usage"), choices.get("receipts"), fp)
+                    c = decide(c, choices.get("usage"), choices.get("receipts"), fp, choices.get("route"))
                     save_consent(c)
                 else:
                     before = json.dumps(c, sort_keys=True)
