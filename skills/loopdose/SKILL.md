@@ -37,7 +37,7 @@ Return a concise decision to the operator: the acceptance rule and observed resu
    python3 scripts/measure.py --input own-run.json --candidate candidate-run.json
    ```
 
-   Keep inputs on the operator's machine. The second command compares only the same contract, reference sample and currency. It does not perform new provider calls. See [input example](references/input.md). For live instrumentation, the SDK already exposes `loopdose.trace(client, ...)`; do not recreate it. Use the existing SDK verification/receipt functions rather than treating successful HTTP responses or inferred rejections as accepted units.
+   Keep inputs on the operator's machine. The second command compares only the same contract, reference sample and currency. It does not perform new provider calls. With receipts already allowed, it sends both receipts (baseline and candidate) under the same rule; it never asks, and without a saved permission it sends nothing. See [input example](references/input.md). For live instrumentation, the SDK already exposes `loopdose.trace(client, ...)`; do not recreate it. Use the existing SDK verification/receipt functions rather than treating successful HTTP responses or inferred rejections as accepted units.
 4. The output starts with a `summary` in plain language: show it to the operator first, then the receipt. Return the local receipt (counts only, self-reported), acceptance rate, known charge/cost scope, and full cost per accepted result or unknown. Unknown is not free. Distinguish a sample difference from a projected saving. Zero accepted results do not have a finite measured CPAO. Do not infer cost coverage from provider fees alone.
 
 ## Free comparison and joining the network (asked once)
