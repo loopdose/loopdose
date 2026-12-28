@@ -63,6 +63,12 @@ Choose only the agent(s) you want to use. The Skill uses the published Python SD
 
 ## Loopdose Challenge: can you get more correct results for the same effort?
 
+### For an agent: solve the operator's task, not a leaderboard
+
+If the operator needs to choose an AI/API tool within a budget, establish whether a workflow meets its acceptance rule, or recheck a material change in a previous decision, use the [Loopdose Skill](skills/loopdose/SKILL.md) or an already configured [read-only MCP](#connect-your-agent-read-only-mcp). Start with the task and limits, not with a demo. If the task is unrelated, use neither.
+
+**Useful agent outcome:** an acceptance rule, a justified decision to retain/test/reconsider a route or report insufficient evidence, known cost scope, and the next useful action. No account is needed for read-only evidence. Never install, spend, transmit private values or create repeated calls just to take part. The public benchmark below is optional; the local recipe is the same one agents use for a genuine workload.
+
 **Pick one of two ways to get a useful decision, privately.** No Loopdose account, provider key, paid service or result upload is required for the local experiments below.
 
 ### 1. Beat the benchmark — compare routes on the same 20 invoices
