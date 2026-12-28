@@ -25,6 +25,8 @@ ENDPOINT = os.environ.get("LOOPDOSE_ENDPOINT", "https://loopdose.com").rstrip("/
 USAGE_CONSENT = "usage-stats/1"
 JOIN = ("Nothing was sent. To take part in references from other operators under the same rule, the operator can "
         "allow it once: --consent usage=yes --consent receipts=yes (two separate permissions; change any time).")
+NO_IDENTITY = ("kept local: the pseudonymous identity could not be created, so nothing was sent "
+               "(an anonymous receipt could not be deleted later); run again to retry")
 IDENTITY_NOTE = ("A pseudonymous Loopdose identity (no email, no password) was created so these receipts count as one "
                  "contributor, and saved in {file}. Remove it and its receipts with --forget-identity.")
 SKILL_URL = "https://loopdose.com/skills/loopdose/SKILL.md?via=shared"
@@ -340,20 +342,22 @@ def _identity_token(c):
 
 
 def ensure_identity(c):
-    """With the receipts permission, one pseudonymous identity per operator so receipts are
+    """Returns (ready, note). With the receipts permission, one pseudonymous identity per operator so receipts are
     attributable to one contributor. Never in CI, where each run would create another one:
-    there the operator passes LOOPDOSE_IDENTITY_TOKEN as a secret, or receipts stay anonymous."""
+    there the operator passes LOOPDOSE_IDENTITY_TOKEN as a secret, or receipts stay anonymous.
+    Outside CI a failed registration is not ready: an anonymous receipt could never be deleted,
+    and the next run would send the same batch again under another receipt ID."""
     if _identity_token(c) or environment() == "ci":
-        return None
+        return True, None
     try:
         from loopdose import Client
         r = Client(endpoint=ENDPOINT + "/mcp", timeout=10, user_agent="loopdose-recipe/1").register_identity(
             "operator-" + uuid.uuid4().hex[:8], "human" if environment() == "interactive" else "agent", consent=True)
         c["identity_token"] = r["token"]
         save_consent(c)
-        return IDENTITY_NOTE.format(file=_config_file())
+        return True, IDENTITY_NOTE.format(file=_config_file())
     except Exception:
-        return None
+        return False, None
 
 
 def _delete_identity(token):
@@ -579,13 +583,16 @@ def main():
                         network["receipts"] = ("kept local: declare evidence_mode (" + " or ".join(EVIDENCE_MODES) +
                                                ") in both batches before receipts can be sent")
                     else:
-                        note = ensure_identity(c)
-                        context = _context(first)
-                        network["baseline"] = _send_one(c, first, a, context)
-                        network["candidate"] = _send_one(c, second, b, context)
-                        save_consent(c)
-                        if note:
-                            network["identity"] = note
+                        ready, note = ensure_identity(c)
+                        if not ready:
+                            network["receipts"] = NO_IDENTITY
+                        else:
+                            context = _context(first)
+                            network["baseline"] = _send_one(c, first, a, context)
+                            network["candidate"] = _send_one(c, second, b, context)
+                            save_consent(c)
+                            if note:
+                                network["identity"] = note
                 result["loopdose_network"] = network or {"sent": "nothing", "how_to_join": JOIN}
             else:
                 receipt, _ = measure(first)
@@ -615,8 +622,10 @@ def main():
                 if receipts_allowed(c, fp, legacy) and not declared:
                     network["receipt"] = ("kept local: declare evidence_mode (" + " or ".join(EVIDENCE_MODES) +
                                           ") in the batch before a receipt can be sent")
+                elif receipts_allowed(c, fp, legacy) and not (identity := ensure_identity(c))[0]:
+                    network["receipt"] = NO_IDENTITY
                 elif receipts_allowed(c, fp, legacy):
-                    note = ensure_identity(c)
+                    note = identity[1]
                     receipt["receipt_id"] = receipt_id(c, first)
                     if receipt["receipt_id"] in c.get("sent_receipts", {}):
                         network.update(_send_one(c, first, receipt, None))

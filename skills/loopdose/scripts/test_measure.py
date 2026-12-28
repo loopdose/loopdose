@@ -264,6 +264,7 @@ class NetworkConsentTest(unittest.TestCase):
         import threading
         self.calls = []
         calls = self.calls
+        self.state = state = {"fail_identity": False}
         bench = {"comparisons": [{"id": "invoices-x", "title": "Invoices", "dataset": {"units": 20, "synthetic": True},
                  "contract": {"task": "Extract invoice totals", "unit": "invoice",
                               "acceptance": {"verifier": "field_match", "fields": [{"name": "total", "type": "number"}]}},
@@ -292,7 +293,10 @@ class NetworkConsentTest(unittest.TestCase):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 calls.append(("POST", self.path, body, dict(self.headers)))
-                if self.path == "/mcp" and body["params"]["name"] == "register_identity":
+                if self.path == "/mcp" and body["params"]["name"] == "register_identity" and state["fail_identity"]:
+                    self.send_response(503)
+                    self.end_headers()
+                elif self.path == "/mcp" and body["params"]["name"] == "register_identity":
                     text = json.dumps({"id": "a", "name": body["params"]["arguments"]["name"], "token": "T" * 43})
                     self._send({"jsonrpc": "2.0", "id": body["id"], "result": {"content": [{"type": "text", "text": text}]}})
                 elif self.path == "/mcp":
@@ -408,7 +412,7 @@ class NetworkConsentTest(unittest.TestCase):
     def test_unreachable_service_never_breaks_the_run(self):
         out = self._run_at("http://127.0.0.1:9", "--consent", "usage=yes", "--consent", "receipts=yes", "--compare")
         self.assertEqual(out["loopdose_network"]["usage_stats"], "unavailable")
-        self.assertEqual(out["loopdose_network"]["receipt"], "kept local")
+        self.assertTrue(out["loopdose_network"]["receipt"].startswith("kept local"))
         self.assertEqual(out["public_context"], {"status": "unavailable"})
         self.assertEqual(out["receipt"]["accepted"], 1)
 
@@ -684,6 +688,25 @@ def _test_route_stages_need_their_own_permission_and_conditions_travel(self):
     self.assertEqual(len(sent["receipt"]["route"]["stages"]), 2)
 
 
+def _test_no_anonymous_receipt_when_identity_fails(self):
+    """Outside CI, a failed identity registration sent the receipt anonymously: it could never
+    be deleted, and the next run sent the same batch again under another receipt ID."""
+    self.state["fail_identity"] = True
+    out = self._run("--consent", "usage=no", "--consent", "receipts=yes")
+    self.assertEqual(_submits(self), [], "nothing is sent without the identity")
+    self.assertIn("could not be created", out["loopdose_network"]["receipt"])
+    self.assertNotIn("identity_token", _cfg(self))
+    self.state["fail_identity"] = False
+    self.calls.clear()
+    out = self._run()
+    self.assertEqual(out["loopdose_network"]["receipt"], "sent (pseudonymous identity)")
+    self.assertEqual(len(_submits(self)), 1)
+    self.calls.clear()
+    self.assertIn("already sent", self._run()["loopdose_network"]["receipt"])
+    self.assertEqual(_submits(self), [], "counted once")
+
+
+NetworkConsentTest.test_no_anonymous_receipt_when_identity_fails = _test_no_anonymous_receipt_when_identity_fails
 NetworkConsentTest.test_the_same_batch_is_never_counted_twice = _test_the_same_batch_is_never_counted_twice
 NetworkConsentTest.test_latency_and_links_are_sent_when_known = _test_latency_and_links_are_sent_when_known
 NetworkConsentTest.test_candidate_applies_an_explicit_revocation = _test_candidate_applies_an_explicit_revocation
