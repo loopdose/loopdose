@@ -71,16 +71,28 @@ def summary(r):
         lines.append("Meets the minimum acceptance rate." if r["meets_minimum"]
                      else "Below the minimum acceptance rate.")
     c, cur = r["cost_components_micros"], r["currency"]
+    known = [(key, c[key]) for key in COMPONENTS if c.get(key) is not None]
+    missing = [key for key in COMPONENTS if c.get(key) is None]
+    if known:
+        lines.append("Known batch costs: " + "; ".join(
+            key + " " + _money(value, cur) for key, value in known) + ".")
+        if missing:
+            lines.append("Known cost subtotal for batch: "
+                         + _money(sum(value for _, value in known), cur)
+                         + " (partial, lower bound).")
+        else:
+            lines.append("Total cost for batch: " + _money(r["full_cost_micros"], cur) + ".")
+    else:
+        lines.append("No cost components are known.")
+    if missing:
+        lines.append("Full cost unknown until these are known (0 if none): " + ", ".join(missing) + ".")
     if r["accepted"] == 0:
         lines.append("No accepted result: cost per accepted result is not finite.")
     elif r["cost_per_accepted_micros"] is not None:
         lines.append("Full cost per accepted result: " + _money(r["cost_per_accepted_micros"], cur) + ".")
-    else:
-        missing = [k for k in COMPONENTS if c.get(k) is None]
-        if c.get("provider") is not None:
-            lines.append("Provider fees per accepted result: " + _money(c["provider"] // r["accepted"], cur)
-                         + " (lower bound, not the full cost).")
-        lines.append("Full cost unknown until these are known (0 if none): " + ", ".join(missing) + ".")
+    elif c.get("provider") is not None:
+        lines.append("Provider fees per accepted result: " + _money(c["provider"] // r["accepted"], cur)
+                     + " (partial, lower bound; not the full cost).")
     return lines
 
 

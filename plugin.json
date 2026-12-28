@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "loopdose",
   "version": "0.1.0",
-  "description": "Compare AI capabilities for a defined task and measure the cost per accepted result on your own sample. Includes read-only Loopdose MCP and a local measurement skill.",
+  "description": "Loopdose's local recipe measures your own results under a portable acceptance rule, without an account or uploading documents. It shows accepted results, known costs and gaps, and compares runs on the same sample. Includes the local measurement Skill and optional read-only MCP evidence lookup.",
   "author": {
     "name": "Loopdose",
     "url": "https://loopdose.com"

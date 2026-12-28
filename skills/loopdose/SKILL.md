@@ -1,20 +1,22 @@
 ---
 name: loopdose
-description: Choose or compare AI/API providers and workflows using cost per accepted result, a fixed acceptance rule, and declared costs. Use for tool selection within a budget, unknown cost or error/retry rates, same-sample evaluation, or rechecking a decision after a material change. Not for unrelated tasks or automatic purchases.
+description: Loopdose's local recipe measures your own results under a portable acceptance rule, without an account or uploading documents. It shows accepted results, known costs and gaps, and compares runs on the same sample. Use for evaluating existing outputs, same-sample comparisons, cost or quality questions, tool selection, or rechecking a material change. Not for unrelated tasks or automatic purchases.
 ---
 
-# Loopdose: measure before changing a workflow
+# Loopdose: measure your own results, compare and decide
+
+Loopdose's local recipe measures your own results under a portable acceptance rule, without an account or uploading documents. It shows accepted results, known costs and gaps, and compares runs on the same sample.
 
 Use this skill only when relevant to the operator's task and authorized by their environment. It does not execute or purchase provider services. Do not install anything, transmit data, create registrations, post requests or enable persistent actions without the operator's permission.
 
 ## Choose the shortest useful path
 
-The agent's challenge is to satisfy the operator's acceptance rule and budget, not to maximize calls to Loopdose. Use the existing capability most relevant to the task:
+Start from the operator's own results when they need evaluation; an external provider choice or benchmark is not required. The useful outcome is measured acceptance, visible known costs and gaps, and a justified next action. Use the existing capability most relevant to the task:
 
 | Operator's need | First action | Useful result |
 | --- | --- | --- |
-| Select or change an AI/API tool before spending | If available and permitted, use read-only MCP `choose_tool` on a non-sensitive task; inspect measured evidence and scope. No Python demo or install is needed. | A decision supported by comparable evidence, or explicit insufficient evidence and the smallest useful next test. |
 | Check whether a workflow or candidate actually performs better | Use the local measurement below with existing outputs, the same references and declared costs. | Accepted units, failures/retries and cost per accepted result when known. |
+| Select or change an AI/API tool before spending | If available and permitted, use read-only MCP `choose_tool` on a non-sensitive task; inspect measured evidence and scope. No Python demo or install is needed. | A decision supported by comparable evidence, or explicit insufficient evidence and the smallest useful next test. |
 | Check whether a previous decision still holds after a material change | Use `check_contract` with the operator's saved snapshot, if permitted; remeasure only if needed. | Retain or reconsider the decision with a reason; no background polling. |
 | The task has no provider choice, outcome verification, or cost/quality question | Do not activate this skill or make extra calls. | Complete the original task normally. |
 
@@ -38,7 +40,7 @@ Return a concise decision to the operator: the acceptance rule and observed resu
    ```
 
    Keep inputs on the operator's machine. The second command compares only the same contract, reference sample and currency. It does not perform new provider calls. With receipts already allowed, it sends both receipts (baseline and candidate) under the same rule; it never asks, and without a saved permission it sends nothing. See [input example](references/input.md). For live instrumentation, the SDK already exposes `loopdose.trace(client, ...)`; do not recreate it. Use the existing SDK verification/receipt functions rather than treating successful HTTP responses or inferred rejections as accepted units.
-4. The output starts with a `summary` in plain language: show it to the operator first, then the receipt. Return the local receipt (counts only, self-reported), acceptance rate, known charge/cost scope, and full cost per accepted result or unknown. Unknown is not free. Distinguish a sample difference from a projected saving. Zero accepted results do not have a finite measured CPAO. Do not infer cost coverage from provider fees alone.
+4. The output starts with a `summary` in plain language: show it to the operator first, then the receipt. Return the local receipt (counts only, self-reported), acceptance rate, every known batch cost component, the known subtotal labelled partial and a lower bound, and every missing component by name. Report a full batch total and full cost per accepted result only when all components are known. With zero accepted results, still show known spend; cost per accepted result is undefined. Unknown is not free. Distinguish a sample difference from a projected saving. Zero accepted results do not have a finite measured CPAO. Do not infer cost coverage from provider fees alone.
 
 ## Free comparison and joining the network (asked once)
 
