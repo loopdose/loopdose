@@ -33,6 +33,20 @@ Use the public Streamable HTTP endpoint `https://loopdose.com/mcp/read` for disc
 - **OpenCode v1:** add `{"mcp":{"loopdose":{"type":"remote","url":"https://loopdose.com/mcp/read","enabled":true,"oauth":false}}}` to your project's `opencode.json`, then `opencode mcp list`. This endpoint is public and does not require OAuth.
 - **OpenCode v2:** `opencode mcp add loopdose --url https://loopdose.com/mcp/read` (then `opencode mcp list`).
 
+- **Devin Desktop (formerly Windsurf) / Devin CLI:** add `{"mcpServers":{"loopdose":{"url":"https://loopdose.com/mcp/read"}}}` to your chosen `.devin/mcp_config.json` or `~/.config/devin/mcp_config.json`, then refresh MCPs in Customize. With Devin CLI use `devin mcp add loopdose https://loopdose.com/mcp/read` and `devin mcp list`; the default scope is the local project. See the [official configuration guide](https://docs.devin.ai/cli/extensibility/mcp/configuration).
+- **Docker Agent (direct remote MCP):** add this entry to the existing agent's `toolsets` in its YAML configuration (see [Docker's MCP tool documentation](https://docs.docker.com/ai/docker-agent/tools/mcp/)). It does not require a separate Loopdose container or catalog listing:
+
+  ```yaml
+  toolsets:
+    - type: mcp
+      remote:
+        url: https://loopdose.com/mcp/read
+        transport_type: streamable
+  ```
+
+  Configure it only in an agent you already use; running the agent may incur its own model costs.
+
+
 Merge any configuration into your existing file rather than replacing other servers. The installer links open a client for review; they are not marketplace listings or automatic installs. Start with `choose_tool` on a non-sensitive task; use the local Skill below for measuring your own documents. See the [developer documentation](https://loopdose.com/v2/developers) and [official MCP registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/com.loopdose%2Floopdose/versions/latest).
 
 **Public directory checks:** [MCPtry](https://mcptry.com/servers/com.loopdose/loopdose) and [Glama](https://glama.ai/mcp/connectors/com.loopdose/loopdose) list the full server with verified maintainer/domain ownership and their own health and tool checks. These are third-party checks, not a comprehensive security audit. For least privilege, use `/mcp/read` above. The full `/mcp` includes optional write tools; `cancel_request` closes only the caller's own quote request and requires its cancellation key or the owner's identity token. `search_capabilities` is free to call: it returns information about third-party paid services, not paid execution or payment authorization.
