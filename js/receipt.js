@@ -27,6 +27,22 @@ export const isOwnRoute = id => typeof id === 'string' && id.startsWith(OWN_ROUT
 export const ROUTE_ROLES = ['ocr', 'extraction', 'model', 'review', 'tool', 'other'];
 export const ROUTE_SOURCES = ['observed', 'declared'];
 const ROUTE_NAME = /^[a-z0-9][a-z0-9._-]{0,59}$/;
+// Sample conditions and cost basis (L201): the same rule on clean invoices and on degraded
+// scans does not show the same performance, and an invoice total is not a list-price estimate.
+export const DOCUMENT_QUALITY = ['clean', 'mixed', 'degraded', 'unknown'];
+export const COST_BASIS = ['invoice', 'list_price', 'estimate', 'unknown'];
+const LANG = /^[a-z]{2,3}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+export function validateConditions(c) {
+  const keys = ['document_quality', 'languages', 'period_start', 'period_end', 'cost_basis'];
+  if (!c || typeof c !== 'object' || Array.isArray(c) || Object.keys(c).some(k => !keys.includes(k)) || !Object.keys(c).length) fail('Invalid conditions');
+  if (c.document_quality !== undefined && !DOCUMENT_QUALITY.includes(c.document_quality)) fail('Invalid conditions.document_quality');
+  if (c.cost_basis !== undefined && !COST_BASIS.includes(c.cost_basis)) fail('Invalid conditions.cost_basis');
+  if (c.languages !== undefined && (!Array.isArray(c.languages) || !c.languages.length || c.languages.length > 10 || c.languages.some(l => !LANG.test(l)) || new Set(c.languages).size !== c.languages.length)) fail('Invalid conditions.languages');
+  for (const k of ['period_start', 'period_end']) if (c[k] !== undefined && (typeof c[k] !== 'string' || !DAY.test(c[k]) || Number.isNaN(Date.parse(c[k] + 'T00:00:00Z')))) fail('Invalid conditions.' + k);
+  if (c.period_start && c.period_end && c.period_start > c.period_end) fail('conditions.period_start is after period_end');
+  return Object.fromEntries(keys.filter(k => c[k] !== undefined).map(k => [k, k === 'languages' ? [...c[k]].sort() : c[k]]));
+}
 export function validateRoute(route) {
   if (!route || typeof route !== 'object' || Array.isArray(route) || Object.keys(route).some(k => k !== 'stages')) fail('Invalid route');
   if (!Array.isArray(route.stages) || route.stages.length < 1 || route.stages.length > 8) fail('route.stages needs 1 to 8 stages');
@@ -94,6 +110,10 @@ export const outcomeReceiptSchema = {
     full_cost_micros: { type: ['integer', 'null'], minimum: 0 },
     cost_per_accepted_micros: { type: ['integer', 'null'], minimum: 0, description: 'Rounded down. Null if any cost is unknown or nothing was accepted.' },
     latency_ms: { type: ['integer', 'null'], minimum: 0 },
+    conditions: { type: 'object', additionalProperties: false, minProperties: 1, description: 'Optional sample conditions and cost basis, so runs on different samples are not pooled as if equal.',
+      properties: { document_quality: { enum: DOCUMENT_QUALITY }, languages: { type: 'array', minItems: 1, maxItems: 10, uniqueItems: true, items: { type: 'string', pattern: LANG.source } },
+        period_start: { type: 'string', pattern: DAY.source }, period_end: { type: 'string', pattern: DAY.source },
+        cost_basis: { enum: COST_BASIS, description: 'invoice: the amount billed; list_price: published prices × usage; estimate: neither.' } } },
     route: { type: 'object', additionalProperties: false, required: ['stages'], description: 'Optional stages of the route (OCR, model, review…), sent only with route_consent. Business information of the operator: kept private, never published.',
       properties: { stages: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'object', additionalProperties: false, required: ['role', 'source'],
         properties: { role: { enum: ROUTE_ROLES }, capability_id: { type: 'string', pattern: SLUG.source }, provider: { type: 'string', pattern: ROUTE_NAME.source }, version: { type: 'string', maxLength: 80 }, source: { enum: ROUTE_SOURCES, description: 'observed: seen in the run; declared: stated by the operator.' } } } } } },
@@ -103,7 +123,7 @@ export const outcomeReceiptSchema = {
 };
 
 // verification: the result of verifyRun on the final attempt of every unit.
-export function buildReceipt({ contract, verification, capability, mode = 'synthetic_benchmark', currency = 'EUR', costs = {}, retries = 0, latency_ms = null, date = new Date(), corrects = undefined, route = undefined }) {
+export function buildReceipt({ contract, verification, capability, mode = 'synthetic_benchmark', currency = 'EUR', costs = {}, retries = 0, latency_ms = null, date = new Date(), corrects = undefined, route = undefined, conditions = undefined }) {
   const c = validateContract(contract);
   if (!verification || !Number.isInteger(verification.attempted) || verification.attempted < 1 || !Number.isInteger(verification.accepted) || verification.accepted < 0 || verification.accepted > verification.attempted) fail('verification must come from verifyRun');
   if (!capability || !SLUG.test(capability.id || '') || typeof capability.version !== 'string' || !capability.version || capability.version.length > 80) fail('Invalid capability id or version');
@@ -135,6 +155,7 @@ export function buildReceipt({ contract, verification, capability, mode = 'synth
     cost_per_accepted_micros: full === null || accepted === 0 ? null : Math.floor(full / accepted),
     latency_ms,
     ...(corrects ? { corrects: { receipt_id: corrects.receipt_id, reason: corrects.reason } } : {}),
-    ...(route !== undefined ? { route: validateRoute(route) } : {})
+    ...(route !== undefined ? { route: validateRoute(route) } : {}),
+    ...(conditions !== undefined ? { conditions: validateConditions(conditions) } : {})
   };
 }

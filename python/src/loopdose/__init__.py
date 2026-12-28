@@ -16,7 +16,7 @@ from .trace import TraceSession, Tracer, evaluation_name, trace  # noqa: F401
 from .verify import (CONTRACT_VERSION, ContractError, cost_per_accepted, norm_date, norm_id,  # noqa: F401
                      norm_number, norm_text, validate_contract, verify_run)
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 DEFAULT_ENDPOINT = "https://loopdose.com/mcp"
 
 
