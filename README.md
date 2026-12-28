@@ -86,7 +86,7 @@ If Git is unavailable, download the repository archive from GitHub and record th
 - For routes that qualify, divide each route's measured seconds by its accepted count; compare these numbers on the same machine and record retry counts. This measures machine time, not monetary cost.
 - Try a different local tool version or route if useful, keeping the frozen fixtures and rule unchanged; document the change, and compare against a baseline rerun under the same conditions. A repeated cycle with unchanged code and environment reuses completed jobs; use a new date for a fresh unchanged run.
 
-The terminal prints the review-only run directory. Keep its `results.json` and corresponding `jobs/` locally: they already contain counts, runtimes, tool versions, rule and dataset fingerprints, and synthetic receipts. They do not measure compute, review or full costs. Do not treat this synthetic set as proof of performance on real invoices or upload it as a production receipt.
+The terminal prints the review-only run directory. Keep its `results.json` and corresponding `jobs/` locally: they already contain counts, runtimes, tool versions, rule and dataset fingerprints, and synthetic receipts. They do not measure compute, review or full costs. For a reproducible contribution later, keep a short local note with repository revision, run cycle, route change, tool versions, accepted/attempted, retries, machine seconds and known costs (or unknown). Do not treat this synthetic set as proof of performance on real invoices or upload it as a production receipt.
 
 ### 2. Measure your own workflow — is a candidate actually better?
 
@@ -110,7 +110,7 @@ You get accepted counts, whether each route meets your minimum, and cost per acc
 
 ### What participation will improve
 
-A useful result for you comes first. If you choose to contribute when contribution validation is enabled, a reproducible synthetic run can improve the reference evidence (including failed routes and version differences). An authorized, minimized receipt from a genuine workflow can improve future comparable references when enough independent operators have contributed. No documents, original field values, keys or unit IDs are needed. Neither contribution is a purchase, certification or a guaranteed saving.
+A useful result for you comes first. If you choose to contribute when contribution validation is enabled, a reproducible synthetic run can improve the reference evidence (including failed routes and version differences). An authorized, minimized receipt from a genuine workflow can improve future comparable references when enough independent operators have contributed. No documents, original field values, keys or unit IDs are needed. Once validated and opened for participation, the routes will be the existing [benchmark issue tracker](https://github.com/loopdose/benchmarks/issues) for reviewed public synthetic runs, and the Skill’s separate receipt consent for genuinely measured listed capabilities. Neither contribution is a purchase, certification or a guaranteed saving.
 
 **Current pilot:** run locally and retain your results. Result submission and public contribution invitations remain paused while consent and evidence-provenance checks are being validated. No leaderboard, automatic upload or payment.
 
