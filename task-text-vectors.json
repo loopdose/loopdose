@@ -1,0 +1,54 @@
+{
+  "real_queries": [
+    {
+      "case": "A1",
+      "arguments": {
+        "task": "Extract the final invoice total from each of 100 synthetic PDFs. Compare published evidence for invoice-total correctness; unknown compute, setup and human review costs must remain unknown, not zero. Read-only evidence lookup only.",
+        "volume": 100,
+        "min_acceptance_rate": 0.9,
+        "max_cost_per_result": 0.01,
+        "currency": "USD"
+      }
+    },
+    {
+      "case": "A6",
+      "arguments": {
+        "task": "Acoustic classification of marine mammal species from underwater audio recordings. Need comparable measured species-classification evidence, not speech recognition or generic audio benchmarks. One result is a correctly classified evaluation audio unit; duration and species scope unspecified. Require 95% acceptance and full cost at most USD 0.05 per correct result. Evidence lookup only; no provider execution.",
+        "min_acceptance_rate": 0.95,
+        "max_cost_per_result": 0.05,
+        "currency": "USD"
+      }
+    }
+  ],
+  "legacy": {
+    "contract": {
+      "task": "Extract invoice fields for parity tests",
+      "unit": "invoice",
+      "acceptance": {
+        "verifier": "field_match",
+        "fields": [
+          {
+            "name": "invoice_number",
+            "type": "id"
+          },
+          {
+            "name": "invoice_date",
+            "type": "date"
+          },
+          {
+            "name": "supplier",
+            "type": "text"
+          },
+          {
+            "name": "total",
+            "type": "number",
+            "tolerance": 0.01
+          }
+        ],
+        "min_fields": 3
+      }
+    },
+    "contract_fingerprint": "sha256:332d89f85c87a3deb2b03d38d5dcb0d3bcf08aa779366d9656ca30670e5788c5",
+    "evaluation_fingerprint": "sha256:ced4239a62646d4cf4af1f94480feb12bf9a6dcaf5ea75cec42e1f310d7e733c"
+  }
+}

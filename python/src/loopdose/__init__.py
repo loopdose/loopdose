@@ -13,6 +13,7 @@ from .receipt import (EVALUATION_VERSION, RECEIPT_VERSION, build_receipt, contra
                       evaluation_definition, evaluation_fingerprint)
 from .measure import MAX_DOCUMENTS, Runner, measure_sample  # noqa: F401
 from .trace import TraceSession, Tracer, evaluation_name, trace  # noqa: F401
+from .verify import MAX_TASK_LENGTH, _task_text
 from .verify import (CONTRACT_VERSION, ContractError, cost_per_accepted, norm_date, norm_id,  # noqa: F401
                      norm_number, norm_text, validate_contract, verify_run)
 
@@ -35,8 +36,7 @@ def _decision_args(task, contract, volume, max_cost_per_result, currency, min_ac
         raise ValueError("Give a task or a Task Contract")
     args = {}
     if task:
-        if not isinstance(task, str) or len(task) > 500:
-            raise ValueError("Invalid task")
+        _task_text(task)
         args["task"] = task
     if contract is not None:
         args["contract"] = validate_contract(contract)
@@ -131,8 +131,8 @@ class Client:
             raise LoopdoseError("Tool rejected or invalid") from None
 
     def search(self, query="", category="", access="", limit=20, offset=0, provider=""):
-        if (not isinstance(query, str) or len(query) > 200
-                or not isinstance(category, str) or len(category) > 30
+        _task_text(query, "query")
+        if (not isinstance(category, str) or len(category) > 30
                 or not isinstance(access, str) or len(access) > 30
                 or not isinstance(provider, str) or len(provider) > 80
                 or type(limit) is not int or not 1 <= limit <= 100
@@ -184,7 +184,7 @@ class Client:
         """Measured comparisons published by Loopdose. Returns none rather than estimates."""
         args = {}
         if task:
-            args["task"] = str(task)[:300]
+            args["task"] = _task_text(task)
         if comparison_id:
             args["comparison_id"] = str(comparison_id)[:80]
         if capability_ids:

@@ -122,3 +122,5 @@ event, which tools such as Langfuse, Braintrust, CloudWatch or Dash0 can read. S
 **Code scorer.** `loopdose.scorer.contract_scorer(contract)` turns the same rule into a scorer that evaluation
 tools can run: 1 when every field matches, otherwise 0, with the wrong fields listed. It takes `output` and
 `expected` (Braintrust) or `expected_output` (Langfuse experiments: wrap the result in `langfuse.Evaluation`).
+
+Task text in this source checkout supports up to 2,000 Unicode characters for selection, comparison, search and Task Contracts, without truncation. An oversized value is rejected before transport. Previously published packages retain their earlier limits until updated.
