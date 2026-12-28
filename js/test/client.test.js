@@ -74,3 +74,10 @@ test('decision cycle and quote requests need no account',async()=>{
  assert.throws(()=>c.registerIdentity({name:'Acme OCR',actorType:'agent'}),TypeError);
  await c.registerIdentity({name:'Acme OCR',actorType:'agent',consent:true});assert.deepEqual(p(),{name:'register_identity',arguments:{name:'Acme OCR',actorType:'agent',consent:true}});
 });
+
+// The published package reported 0.3.0 as 0.4.0 went out: VERSION must follow package.json.
+test('VERSION matches package.json', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { VERSION } = await import('../index.js');
+  assert.equal(VERSION, JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+});
