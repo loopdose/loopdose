@@ -77,7 +77,7 @@ class Client:
         req = Request(self.endpoint, data=json.dumps({
             "jsonrpc": "2.0", "id": request_id, "method": method,
             "params": params or {}
-        }).encode(), method="POST", headers={
+        }, ensure_ascii=False).encode("utf-8"), method="POST", headers={
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
             "User-Agent": self.user_agent,
