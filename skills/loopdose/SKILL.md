@@ -35,6 +35,7 @@ Use this skill only when relevant to the operator's task and authorized by their
 - Unattended with no saved decision: run locally and send nothing; the output says how to join. In CI nothing is sent unless the operator set `LOOPDOSE_USAGE_STATS=1` or `LOOPDOSE_SHARE_RECEIPTS=1` beforehand; CI is counted apart.
 - With the receipts permission the script creates a pseudonymous identity (no email, no password), says so, and saves it locally so receipts count as one contributor; `--forget-identity` deletes it and its receipts. In CI it creates none: pass `LOOPDOSE_IDENTITY_TOKEN` as a secret or receipts go without identity.
 - The batch declares `evidence_mode`: `production_reported` for the operator's real work, `synthetic_benchmark` for a synthetic or benchmark sample such as the public Challenge. Ask the operator; never assume it. Without it the result is marked as assumed and no receipt or shareable result leaves the machine.
+- If the batch followed a `choose_tool` answer, put its `decision_id` in the batch. If the operator timed each unit, put `latency_ms` on every unit (failures included); only the median is sent. When exactly one public benchmark uses the same unit and rule, the script names it so the answer is a comparison, not context. The same batch is never sent twice.
 - Documents, values, unit IDs, references, paths and keys are never sent. A receipt is only accepted for a capability Loopdose lists (an option from `choose_tool` or an ID from `search_capabilities`).
 
 ## Optional read-only decision or recheck

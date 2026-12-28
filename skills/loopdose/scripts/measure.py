@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Offline first-value recipe: use the published SDK, not a second verifier."""
 import argparse
+import hashlib
+import hmac
 import json
+import re
+import secrets
 import os
 import sys
 import uuid
@@ -24,9 +28,11 @@ JOIN = ("Nothing was sent. To take part in references from other operators under
 IDENTITY_NOTE = ("A pseudonymous Loopdose identity (no email, no password) was created so these receipts count as one "
                  "contributor, and saved in {file}. Remove it and its receipts with --forget-identity.")
 SKILL_URL = "https://loopdose.com/skills/loopdose/SKILL.md?via=shared"
-SDK_RANGE = "loopdose>=0.5.2,<0.7"
+SDK_RANGE = "loopdose>=0.6.0,<0.7"
 
 COMPONENTS = ("provider", "compute", "review", "correction", "other", "setup")
+DECISION_ID = re.compile(r"^[A-Za-z0-9-]{1,36}$")
+SENT_LIMIT = 1000
 
 
 def _costs(run):
@@ -59,6 +65,8 @@ def summary(r):
     lines = [f"Accepted {r['accepted']} of {r['attempted']} units"
              f" ({r['acceptance_rate']:.0%}) under the fixed rule"
              + (f", retries {r['retries']}" if r["retries"] else "") + "."]
+    if r.get("latency_ms") is not None:
+        lines.append(f"Median time per unit: {r['latency_ms']} ms (as measured by you).")
     if r["meets_minimum"] is not None:
         lines.append("Meets the minimum acceptance rate." if r["meets_minimum"]
                      else "Below the minimum acceptance rate.")
@@ -107,12 +115,50 @@ def measure(run, *, demo=False):
     if not all(all(i["fields"].values()) for i in checked["items"]):
         raise ValueError("The reference sample must be valid and complete")
     result = verify_run(contract, items)
+    decision_id(run)
     receipt = build_receipt(
         contract, result, run.get("capability", {"id": "own-workflow", "version": "1"}),
         mode="synthetic_benchmark" if demo else evidence_mode(run)[0],
         currency=run["currency"], costs=_costs(run), retries=run.get("retries", 0),
+        latency_ms=latency(items),
     )
     return receipt, sample
+
+
+def latency(items):
+    """Median time per unit in milliseconds, only if the operator measured every unit
+    (failures included). Partial timings would describe a different sample."""
+    given = [i.get("latency_ms") for i in items]
+    if all(v is None for v in given):
+        return None
+    if any(type(v) is not int or v < 0 for v in given):
+        raise ValueError("latency_ms must be a non-negative integer on every unit, or on none")
+    return sorted(given)[len(given) // 2]
+
+
+def decision_id(run):
+    """The decision_id from the choose_tool answer this batch followed, if any."""
+    d = run.get("decision_id")
+    if d is not None and (not isinstance(d, str) or not DECISION_ID.match(d)):
+        raise ValueError("decision_id must be the id returned by choose_tool")
+    return d
+
+
+def receipt_id(c, run):
+    """The same batch always gets the same receipt ID, so sending it twice never counts twice.
+    Keyed with the operator's identity token (or a local random key without one), so the ID
+    says nothing about the batch to anyone without that key."""
+    token = _identity_token(c)
+    key = hashlib.sha256(b"loopdose-receipt-id:" + token.encode()).digest() if token else \
+        bytes.fromhex(c.setdefault("receipt_key", secrets.token_hex(32)))
+    body = json.dumps(run, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    return str(uuid.UUID(bytes=hmac.new(key, body.encode(), hashlib.sha256).digest()[:16], version=4))
+
+
+def same_rule_benchmark(context):
+    """benchmark_id only when exactly one public benchmark uses this unit and this exact rule."""
+    same = [b["benchmark"] for b in (context or {}).get("benchmarks", []) if b.get("rule") == "same rule"]
+    return same[0] if len(same) == 1 else None
 
 
 def shareable(run, receipt):
@@ -299,6 +345,8 @@ def forget_identity(c):
     cannot be reached, the token is kept as pending and every later run retries until done."""
     c["receipts"] = {k: False for k in c.get("receipts", {})}
     token = c.pop("identity_token", None)
+    c.pop("sent_receipts", None)
+    c.pop("receipt_key", None)
     pending = [t for t in c.get("pending_forget", []) if t != token] + ([token] if token else [])
     left = [t for t in pending if not _delete_identity(t)]
     c["pending_forget"] = left
@@ -322,13 +370,15 @@ def retry_pending_forget(c):
     save_consent(c)
 
 
-def send_receipt(receipt, token=None):
+def send_receipt(receipt, token=None, decision=None, benchmark=None):
     try:
         from loopdose import Client
         r = Client(endpoint=ENDPOINT + "/mcp", timeout=10, user_agent="loopdose-recipe/1",
-                   identity_token=token).submit_receipt(receipt, consent=True)
+                   identity_token=token).submit_receipt(receipt, consent=True, decision_id=decision,
+                                                        benchmark_id=benchmark)
         return {"receipt": "sent" + (" (pseudonymous identity)" if token else " (anonymous)"),
-                "position": r.get("position"), "decision": r.get("decision")}
+                "position": r.get("position"), "decision": r.get("decision"),
+                **({"benchmark_id": benchmark} if benchmark else {})}
     except Exception:
         return {"receipt": "kept local", "note": "Not accepted or unreachable; only a capability Loopdose lists can be reported."}
 
@@ -355,6 +405,13 @@ def public_context(contract):
     return {"your_rule_fields": mine, "benchmarks": out,
             "note": "Context, not a controlled comparison: another sample" + ("" if out else "; no public benchmark for this unit yet")
                     + ". Benchmark costs count provider fees only unless stated."}
+
+
+def _context(run):
+    try:
+        return public_context(validate_contract(run["contract"]))
+    except Exception:
+        return None
 
 
 def compare(first, second, *, demo=False):
@@ -477,14 +534,26 @@ def main():
                                           ") in the batch before a receipt can be sent")
                 elif receipts_allowed(c, fp):
                     note = ensure_identity(c)
-                    network.update(send_receipt(receipt, _identity_token(c)))
+                    receipt["receipt_id"] = receipt_id(c, first)
+                    sent = c.setdefault("sent_receipts", {})
+                    if receipt["receipt_id"] in sent:
+                        network["receipt"] = ("already sent on " + sent[receipt["receipt_id"]] +
+                                              ": the same batch is never counted twice")
+                    else:
+                        context = _context(first)
+                        if args.compare:
+                            result["public_context"] = context or {"status": "unavailable"}
+                        network.update(send_receipt(receipt, _identity_token(c), decision_id(first),
+                                                    same_rule_benchmark(context)))
+                        if network["receipt"].startswith("sent"):
+                            sent[receipt["receipt_id"]] = receipt["date_utc"]
+                            for old in list(sent)[:-SENT_LIMIT]:
+                                sent.pop(old)
+                    save_consent(c)
                     if note:
                         network["identity"] = note
-                if args.compare:
-                    try:
-                        result["public_context"] = public_context(validate_contract(first["contract"]))
-                    except Exception:
-                        result["public_context"] = {"status": "unavailable"}
+                if args.compare and "public_context" not in result:
+                    result["public_context"] = _context(first) or {"status": "unavailable"}
                 result["loopdose_network"] = network or {"sent": "nothing", "how_to_join": JOIN}
                 if shared:
                     result["shared_result"] = {"summary": shared["summary"],
