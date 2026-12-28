@@ -47,6 +47,14 @@ npx skills add loopdose/loopdose --skill loopdose
 
 Choose only the agent(s) you want to use. The Skill uses the published Python SDK for local measurement; no Loopdose account or provider keys are required for the local demo. The `skills` CLI offers optional installation telemetry; to opt out, prefix the command with `DISABLE_TELEMETRY=1`. For the local recipe and consent controls, see the [Skill instructions](skills/loopdose/SKILL.md).
 
+## Portable Agent Plugin (Cursor / Grok Build)
+
+This repository also packages the existing Agent Skill and read-only MCP as an [Agent Plugin 1.0.0](https://agent-plugins.org/). The plugin is free, MIT licensed, and does not need a Loopdose account or API key. The two manifests (`plugin.json`, `mcp.json`) use the existing `skills/loopdose` directory and connect only to `https://loopdose.com/mcp/read`. The plugin does not contain the hosted server's source code, install hooks, credentials, or payment tools.
+
+**Test locally before using or submitting to a marketplace:** from a checked-out copy of this repository, copy `plugin.json`, `mcp.json`, `LICENSE`, `README.md`, and the `skills/` directory into a new local plugin folder `~/.cursor/plugins/local/loopdose` (do not overwrite an existing plugin). Reload the client, open Customize, and confirm the Loopdose Skill and remote MCP are both shown. Enable the remote MCP only if you want to send non-sensitive task queries. With the client connected, ask it to call `choose_tool` for "extract invoice totals" using fictional requirements; inspect the returned verdict, next step and evidence limits. The Skill's local demo uses the Python SDK and fictional data: run `python3 scripts/measure.py --demo` from the Skill folder with the SDK installed. Do not send demo receipts or enable usage statistics for QA. A marketplace listing is separate from this local installation.
+
+Read-only queries send the requested inputs to the remote service; use the local SDK for confidential data. Optional Skill sharing and usage statistics are separate opt-ins, not prerequisites, and the Skill does not make paid provider calls. See [privacy policy](https://loopdose.com/v2/legal#privacy), [terms of use](https://loopdose.com/v2/legal#terms), and [support](mailto:hola@loopdose.com).
+
 Records are source-linked and pricing fields can be unknown. The index documents attributes and does not rank providers.
 
 MIT licensed.

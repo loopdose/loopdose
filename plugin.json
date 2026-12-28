@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "loopdose",
+  "version": "0.1.0",
+  "description": "Compare AI capabilities for a defined task and measure the cost per accepted result on your own sample. Includes read-only Loopdose MCP and a local measurement skill.",
+  "author": {
+    "name": "Loopdose",
+    "url": "https://loopdose.com"
+  },
+  "homepage": "https://loopdose.com/v2/developers",
+  "repository": "https://github.com/loopdose/loopdose",
+  "license": "MIT",
+  "keywords": [
+    "ai-tools",
+    "cost-per-result",
+    "evaluation",
+    "mcp",
+    "agent-skills"
+  ]
+}
