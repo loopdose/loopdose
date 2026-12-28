@@ -150,7 +150,7 @@ class PortableResultTest(unittest.TestCase):
         import os
         import tempfile
         a, _ = demo_runs()
-        a = {**a, "capability": {"id": "tesseract-ocr", "version": "5.3.4"}}
+        a = {**a, "capability": {"id": "tesseract-ocr", "version": "5.3.4"}, "evidence_mode": "production_reported"}
         a["items"][0]["id"] = "customer-4471"
         a["items"][0]["reference"] = a["items"][0]["output"] = {"total": 98765.43}
         del a["costs_micros"]
@@ -240,7 +240,7 @@ class NetworkConsentTest(unittest.TestCase):
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.dir = tempfile.TemporaryDirectory()
         run, _ = demo_runs()
-        run = {**run, "capability": {"id": "tesseract-ocr", "version": "5.3.4"}}
+        run = {**run, "capability": {"id": "tesseract-ocr", "version": "5.3.4"}, "evidence_mode": "production_reported"}
         with open(os.path.join(self.dir.name, "run.json"), "w", encoding="utf-8") as f:
             json.dump(run, f)
 
@@ -388,3 +388,97 @@ def _test_deletion_is_retried_until_the_service_confirms(self):
 
 
 NetworkConsentTest.test_deletion_is_retried_until_the_service_confirms = _test_deletion_is_retried_until_the_service_confirms
+
+def _raw(self, *args, env=None):
+    import os
+    import subprocess
+    import sys
+    e = {**os.environ, "LOOPDOSE_CONFIG_DIR": os.path.join(self.dir.name, ".cfg"),
+         "LOOPDOSE_ENDPOINT": "http://127.0.0.1:%d" % self.srv.server_address[1]}
+    for k in ("CI", "LOOPDOSE_USAGE_STATS", "LOOPDOSE_SHARE_RECEIPTS"):
+        e.pop(k, None)
+    e.update(env or {})
+    here = os.path.dirname(os.path.abspath(__file__))
+    return subprocess.run([sys.executable, os.path.join(here, "measure.py"), *args],
+                          cwd=self.dir.name, capture_output=True, text=True, timeout=60, env=e, stdin=subprocess.DEVNULL)
+
+
+def _cfg(self):
+    import os
+    path = os.path.join(self.dir.name, ".cfg", "consent.json")
+    return json.load(open(path)) if os.path.exists(path) else {}
+
+
+def _write(self, name, obj):
+    import os
+    with open(os.path.join(self.dir.name, name), "w", encoding="utf-8") as f:
+        json.dump(obj, f)
+
+
+def _test_candidate_applies_an_explicit_revocation(self):
+    """L185 defect 1: --candidate ignored --consent and kept an earlier yes."""
+    self._run("--consent", "usage=yes", "--consent", "receipts=yes")
+    self.assertTrue(_cfg(self)["usage_stats"])
+    self.calls.clear()
+    p = _raw(self, "--input", "run.json", "--candidate", "run.json", "--consent", "usage=no", "--consent", "receipts=no")
+    self.assertEqual(p.returncode, 0, p.stderr)
+    cfg = _cfg(self)
+    self.assertFalse(cfg["usage_stats"])
+    self.assertNotIn("install_id", cfg)
+    self.assertTrue(all(v is False for v in cfg["receipts"].values()))
+    self.assertEqual(self.calls, [], "a comparison never sends anything")
+    self.calls.clear()
+    out = self._run()
+    self.assertEqual(out["loopdose_network"]["sent"], "nothing", "the revocation holds on the next run")
+    self.assertEqual(self.calls, [])
+
+
+def _test_rule_fingerprint_is_checked_before_anything_is_sent(self):
+    """L185 defect 2: a shared card whose fingerprint does not match its rule must stop the run before any call."""
+    self._run("--consent", "usage=yes", "--consent", "receipts=yes")
+    self._run("--share", "card")
+    card = json.load(open(__import__("os").path.join(self.dir.name, "card.json")))
+    card["result"]["contract_fingerprint"] = "sha256:" + "0" * 64
+    _write(self, "bad-card.json", card)
+    self.calls.clear()
+    p = _raw(self, "--input", "run.json", "--rule", "bad-card.json")
+    self.assertEqual(p.returncode, 2)
+    self.assertEqual(self.calls, [], "nothing is sent for a rule that fails its own fingerprint")
+    p = _raw(self, "--input", "run.json", "--candidate", "run.json", "--rule", "bad-card.json")
+    self.assertEqual(p.returncode, 2)
+    self.assertEqual(self.calls, [])
+
+
+def _test_evidence_mode_is_declared_not_assumed(self):
+    """L185 defect 3: a synthetic batch was labelled production_reported."""
+    import os
+    run = json.load(open(os.path.join(self.dir.name, "run.json")))
+    _write(self, "synthetic.json", {**run, "evidence_mode": "synthetic_benchmark"})
+    self._run("--consent", "usage=yes", "--consent", "receipts=yes")
+    self.calls.clear()
+    p = _raw(self, "--input", "synthetic.json")
+    self.assertEqual(p.returncode, 0, p.stderr)
+    out = json.loads(p.stdout)
+    self.assertEqual(out["receipt"]["evidence_mode"], "synthetic_benchmark")
+    sent = [c for c in self.calls if c[1] == "/mcp" and c[2]["params"]["name"] == "submit_outcome_receipt"]
+    self.assertEqual(sent[0][2]["params"]["arguments"]["receipt"]["evidence_mode"], "synthetic_benchmark")
+    # Undeclared: shown as assumed, and no receipt leaves the machine until it is declared.
+    undeclared = {k: v for k, v in run.items() if k != "evidence_mode"}
+    _write(self, "undeclared.json", undeclared)
+    self.calls.clear()
+    p = _raw(self, "--input", "undeclared.json")
+    self.assertEqual(p.returncode, 0, p.stderr)
+    out = json.loads(p.stdout)
+    self.assertFalse(out["evidence_mode_declared"])
+    self.assertFalse(any(c[1] == "/mcp" and c[2]["params"]["name"] == "submit_outcome_receipt" for c in self.calls))
+    self.assertIn("evidence_mode", out["loopdose_network"]["receipt"])
+    _write(self, "bad-mode.json", {**run, "evidence_mode": "production"})
+    self.assertEqual(_raw(self, "--input", "bad-mode.json").returncode, 2)
+    # A shareable card needs a declared mode too.
+    self.assertEqual(_raw(self, "--input", "undeclared.json", "--share", "undeclared").returncode, 2)
+
+
+NetworkConsentTest.test_candidate_applies_an_explicit_revocation = _test_candidate_applies_an_explicit_revocation
+NetworkConsentTest.test_rule_fingerprint_is_checked_before_anything_is_sent = _test_rule_fingerprint_is_checked_before_anything_is_sent
+NetworkConsentTest.test_evidence_mode_is_declared_not_assumed = _test_evidence_mode_is_declared_not_assumed
+
