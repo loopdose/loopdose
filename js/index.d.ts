@@ -20,7 +20,7 @@ export function contractFingerprint(contract:TaskContract):string;
 export const EVALUATION_VERSION: string;
 export function evaluationDefinition(contract:TaskContract):{version:string; unit:string; acceptance:{verifier:'field_match'; fields:unknown[]; min_fields:number}};
 export function evaluationFingerprint(contract:TaskContract):string;
-export function buildReceipt(input:{contract:TaskContract; verification:VerifyResult; capability:{id:string;version:string}; mode?:'synthetic_benchmark'|'production_reported'; currency?:'EUR'|'USD'; costs?:Partial<Record<CostKey,number|null>>; retries?:number; latency_ms?:number|null; date?:Date}):OutcomeReceipt;
+export function buildReceipt(input:{contract:TaskContract; verification:VerifyResult; capability:{id:string;version:string}; mode?:'synthetic_benchmark'|'production_reported'; currency?:'EUR'|'USD'; costs?:Partial<Record<CostKey,number|null>>; retries?:number; latency_ms?:number|null; date?:Date; route?:{stages:{role:'ocr'|'extraction'|'model'|'review'|'tool'|'other'; capability_id?:string; provider?:string; version?:string; source:'observed'|'declared'}[]}}):OutcomeReceipt;
 export function normNumber(v:unknown):number|null;
 export function normDate(v:unknown):string|null;
 export function normId(v:unknown):string|null;
@@ -38,7 +38,7 @@ export class LoopdoseClient {
  listRequests(options?:{capabilityId?:string}):Promise<unknown>;
  registerIdentity(args:{name:string;actorType:'human'|'agent';consent:true}):Promise<unknown>;
  submitQuote(quote:{request_id:string;price_per_accepted:number;currency:'EUR'|'USD';capability_id?:string;evidence_level?:string;evidence_url?:string;valid_days?:number;notes?:string}):Promise<{quote_id:string;status:string;within_budget:boolean|null}>;
- submitReceipt(receipt: Record<string, unknown>, options: { consent: true; decisionId?: string; benchmarkId?: string }): Promise<unknown>;
+ submitReceipt(receipt: Record<string, unknown>, options: { consent: true; decisionId?: string; benchmarkId?: string; routeConsent?: boolean }): Promise<unknown>;
   getQuotes(requestId:string):Promise<unknown>;
  initialize():Promise<unknown>;
  listTools():Promise<unknown>;
