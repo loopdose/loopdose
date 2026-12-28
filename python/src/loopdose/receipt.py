@@ -37,6 +37,24 @@ def contract_fingerprint(contract):
     return "sha256:" + hashlib.sha256(_canonical(validate_contract(contract)).encode("utf-8")).hexdigest()
 
 
+EVALUATION_VERSION = "loopdose.evaluation/0.1"
+
+
+def evaluation_definition(contract):
+    """The evaluation rule alone: unit, verifier, fields and min_fields. Task wording,
+    budget, volume, rights and the minimum acceptance rate are the agent's decision
+    and do not split runs under the same rule (same as receipt.mjs, D20)."""
+    c = validate_contract(contract)
+    a = c["acceptance"]
+    return {"version": EVALUATION_VERSION, "unit": c["unit"],
+            "acceptance": {"verifier": a["verifier"], "fields": a["fields"], "min_fields": a["min_fields"]}}
+
+
+def evaluation_fingerprint(contract):
+    """sha256 of the evaluation definition with sorted keys and no spaces."""
+    return "sha256:" + hashlib.sha256(_canonical(evaluation_definition(contract)).encode("utf-8")).hexdigest()
+
+
 def build_receipt(contract, verification, capability, mode="synthetic_benchmark", currency="USD",
                   costs=None, retries=0, latency_ms=None, date=None, corrects=None):
     """verification: the result of verify_run on the final attempt of every unit."""
@@ -74,6 +92,7 @@ def build_receipt(contract, verification, capability, mode="synthetic_benchmark"
     receipt = {
         "schema_version": RECEIPT_VERSION, "receipt_id": str(uuid.uuid4()),
         "contract_fingerprint": contract_fingerprint(c),
+        "evaluation_fingerprint": evaluation_fingerprint(c),
         "capability": {"id": capability["id"], "version": capability["version"]}, "unit": c["unit"],
         "verifier": "field_match", "evidence_mode": mode, "provenance": "self_reported",
         "independent_status": "not_established", "payment_status": "not_evaluated",

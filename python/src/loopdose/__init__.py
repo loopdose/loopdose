@@ -9,7 +9,8 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 
-from .receipt import RECEIPT_VERSION, build_receipt, contract_fingerprint  # noqa: F401
+from .receipt import (EVALUATION_VERSION, RECEIPT_VERSION, build_receipt, contract_fingerprint,  # noqa: F401
+                      evaluation_definition, evaluation_fingerprint)
 from .measure import MAX_DOCUMENTS, Runner, measure_sample  # noqa: F401
 from .trace import TraceSession, Tracer, evaluation_name, trace  # noqa: F401
 from .verify import (CONTRACT_VERSION, ContractError, cost_per_accepted, norm_date, norm_id,  # noqa: F401
