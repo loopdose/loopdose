@@ -2,7 +2,7 @@ import {validateContract} from './contract.js';
 export {validateContract,taskContractSchema,CONTRACT_VERSION} from './contract.js';
 export {verifyRun,costPerAccepted,normNumber,normDate,normId,normText} from './verify.js';
 export {buildReceipt,contractFingerprint,evaluationFingerprint,evaluationDefinition,EVALUATION_VERSION,outcomeReceiptSchema,RECEIPT_VERSION} from './receipt.js';
-export const VERSION='0.3.0';
+export const VERSION='0.4.1';
 const DEFAULT = 'https://loopdose.com/mcp';
 export class LoopdoseError extends Error {
   constructor(message) { super(message); this.name = 'LoopdoseError'; }
