@@ -5,6 +5,15 @@
 // verify_run and request_quote all take this same object.
 
 export const CONTRACT_VERSION = 'loopdose.task-contract/0.1';
+export const MAX_TASK_LENGTH = 2000;
+export const textLength = value => Array.from(value).length;
+// Validate the original text; matching may translate it into a longer string.
+export function validateTaskText(value, label = 'task') {
+  if (typeof value !== 'string' || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(value)) fail('Invalid ' + label);
+  const size = textLength(value);
+  if (size > MAX_TASK_LENGTH) fail(label + ' must contain at most ' + MAX_TASK_LENGTH + ' Unicode characters; received ' + size);
+  return value;
+}
 export const FIELD_TYPES = ['text', 'id', 'number', 'date'];
 // Six kinds of evidence, each saying what it shows. Not a reputation scale:
 // a paid transaction proves a deal happened, not that the result was good.
@@ -28,7 +37,7 @@ export const taskContractSchema = {
   additionalProperties: false,
   properties: {
     version: { const: CONTRACT_VERSION, description: 'Contract format version. Optional; defaults to the current one.' },
-    task: { type: 'string', minLength: 5, maxLength: 300, description: 'What the agent needs done, in plain words.' },
+    task: { type: 'string', minLength: 5, maxLength: MAX_TASK_LENGTH, description: 'What the agent needs done, in plain words. Maximum 2000 Unicode characters; never truncated.' },
     unit: { type: 'string', minLength: 1, maxLength: 60, description: 'One unit of work, e.g. "invoice", "audio minute".' },
     acceptance: {
       type: 'object',
@@ -74,7 +83,8 @@ const plain = x => x && typeof x === 'object' && !Array.isArray(x);
 const cleanText = (x, min, max, label) => {
   if (typeof x !== 'string' || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(x)) fail('Invalid ' + label);
   const t = x.trim();
-  if (t.length < min || t.length > max) fail('Invalid ' + label);
+  const size = label === 'task' ? textLength(t) : t.length;
+  if (size < min || size > max) fail('Invalid ' + label);
   return t;
 };
 function only(obj, keys, label) {
@@ -86,7 +96,7 @@ export function validateContract(input) {
   if (!plain(input)) fail('Task contract must be an object');
   only(input, Object.keys(taskContractSchema.properties), 'contract');
   if (input.version !== undefined && input.version !== CONTRACT_VERSION) fail('Unsupported contract version');
-  const out = { version: CONTRACT_VERSION, task: cleanText(input.task, 5, 300, 'task'), unit: cleanText(input.unit, 1, 60, 'unit') };
+  const out = { version: CONTRACT_VERSION, task: cleanText(validateTaskText(input.task), 5, MAX_TASK_LENGTH, 'task'), unit: cleanText(input.unit, 1, 60, 'unit') };
 
   const a = input.acceptance;
   if (!plain(a)) fail('acceptance is required');

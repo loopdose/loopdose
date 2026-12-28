@@ -34,3 +34,5 @@ await market.submitReceipt(receipt, {consent: true}); // private review, never p
 Requests and quotes are held for review before they are public. A quote is a provider offer, not a verified result: check a sample with `verifyRun` before buying. Loopdose holds no funds and takes no orders. Default endpoint: https://loopdose.com/mcp (HTTPS or local test endpoint only).
 
 MIT licensed.
+
+Task text in this source checkout supports up to 2,000 Unicode characters for selection, comparison, search and Task Contracts, without truncation. An oversized value is rejected before transport. Previously published packages retain their earlier limits until updated.

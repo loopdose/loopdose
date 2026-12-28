@@ -10,6 +10,7 @@ import unicodedata
 from datetime import date
 
 CONTRACT_VERSION = "loopdose.task-contract/0.1"
+MAX_TASK_LENGTH = 2000
 FIELD_TYPES = ("text", "id", "number", "date")
 EVIDENCE_LEVELS = ("documented", "provider_submitted", "measured_execution", "reported_production",
                    "accepted_outcome", "external_transaction")
@@ -47,6 +48,14 @@ def _strip_marks(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s) if not ("\u0300" <= c <= "\u036f"))
 
 
+def _task_text(value, label="task"):
+    if not isinstance(value, str) or _CTRL.search(value):
+        raise ContractError("Invalid " + label)
+    if len(value) > MAX_TASK_LENGTH:
+        raise ContractError(f"{label} must contain at most {MAX_TASK_LENGTH} Unicode characters; received {len(value)}")
+    return value
+
+
 def _text(x, lo, hi, label):
     if not isinstance(x, str) or _CTRL.search(x):
         raise ContractError("Invalid " + label)
@@ -69,7 +78,7 @@ def validate_contract(c):
     _only(c, _TOP, "contract")
     if "version" in c and c["version"] != CONTRACT_VERSION:
         raise ContractError("Unsupported contract version")
-    out = {"version": CONTRACT_VERSION, "task": _text(c.get("task"), 5, 300, "task"), "unit": _text(c.get("unit"), 1, 60, "unit")}
+    out = {"version": CONTRACT_VERSION, "task": _text(_task_text(c.get("task")), 5, MAX_TASK_LENGTH, "task"), "unit": _text(c.get("unit"), 1, 60, "unit")}
     a = c.get("acceptance")
     if not isinstance(a, dict):
         raise ContractError("acceptance is required")

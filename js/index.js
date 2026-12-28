@@ -1,3 +1,7 @@
+import {validateTaskText as validateTaskField} from './contract.js';
+const validateTaskText = (...args) => {
+  try { return validateTaskField(...args); } catch (e) { throw new TypeError(e.message); }
+};
 import {validateContract} from './contract.js';
 export {validateContract,taskContractSchema,CONTRACT_VERSION} from './contract.js';
 export {verifyRun,costPerAccepted,normNumber,normDate,normId,normText} from './verify.js';
@@ -12,7 +16,7 @@ function decisionArgs(args={}) {
   if(!args||typeof args!=='object'||Array.isArray(args))throw new TypeError('Invalid arguments');
   const {task,contract,currency}=args;const out={};
   if(!task&&contract===undefined)throw new TypeError('Give a task or a Task Contract');
-  if(task!==undefined){if(typeof task!=='string'||task.length>500)throw new TypeError('Invalid task');if(task)out.task=task;}
+  if(task!==undefined){validateTaskText(task);if(task)out.task=task;}
   if(contract!==undefined)out.contract=validateContract(contract);
   for(const k of NUM)if(args[k]!==undefined&&args[k]!==null){if(typeof args[k]!=='number'||!Number.isFinite(args[k])||args[k]<0)throw new TypeError('Invalid '+k);out[k]=args[k];}
   if(currency!==undefined&&currency!==null){if(typeof currency!=='string'||!/^[A-Z]{3}$/.test(currency))throw new TypeError('Invalid currency (ISO code, e.g. USD)');out.currency=currency;}
@@ -45,7 +49,8 @@ export class LoopdoseClient {
     try{return JSON.parse(r.content[0].text);}catch{throw new LoopdoseError('Invalid tool response');}
   }
   search({query='',category='',access='',limit=20,offset=0,provider=''} = {}) {
-    if(typeof query!=='string'||query.length>200||typeof category!=='string'||category.length>30||typeof access!=='string'||access.length>30||typeof provider!=='string'||provider.length>80||!Number.isInteger(limit)||limit<1||limit>100||!Number.isInteger(offset)||offset<0||offset>10000)throw new TypeError('Invalid search options');
+    validateTaskText(query,'query');
+    if(typeof category!=='string'||category.length>30||typeof access!=='string'||access.length>30||typeof provider!=='string'||provider.length>80||!Number.isInteger(limit)||limit<1||limit>100||!Number.isInteger(offset)||offset<0||offset>10000)throw new TypeError('Invalid search options');
     return this.#call('search_capabilities',{query,category,access,limit,offset,...(provider?{provider}:{})});
   }
   // Up to three options for a task, fit against your limits, a portable Task Contract,
@@ -71,6 +76,7 @@ export class LoopdoseClient {
   // Measured comparisons published by Loopdose. Returns none rather than estimates.
   compareOutcomes(args={}) {
     if(!args||typeof args!=='object'||Array.isArray(args))throw new TypeError('Invalid arguments');
+    if(args.task!==undefined)validateTaskText(args.task);
     return this.#call('compare_outcomes',args);
   }
   // Remote, stateless check. To keep documents on your machine use the
