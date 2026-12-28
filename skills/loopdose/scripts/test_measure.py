@@ -429,7 +429,8 @@ class AskOnceTest(unittest.TestCase):
             c = m.ask_once({}, "sha256:abc")
             self.assertTrue(c["usage_stats"])
             self.assertFalse(c["receipts"]["sha256:abc"])
-            self.assertIn("other operators", err.getvalue())
+            self.assertIn("public benchmarks", err.getvalue())
+            self.assertIn("do not exist yet", err.getvalue(), "never promise references that are not served")
             m.save_consent(c)
             self.assertEqual(m.ask_once(m.load_consent(), "sha256:abc"), m.load_consent(), "never asked twice")
         with patch.object(m, "environment", return_value="ci"):

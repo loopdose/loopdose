@@ -23,7 +23,7 @@ EVIDENCE_MODES = ("production_reported", "synthetic_benchmark")
 # paths and keys are never sent.
 ENDPOINT = os.environ.get("LOOPDOSE_ENDPOINT", "https://loopdose.com").rstrip("/")
 USAGE_CONSENT = "usage-stats/1"
-JOIN = ("Nothing was sent. To take part in references from other operators under the same rule, the operator can "
+JOIN = ("Nothing was sent. To get this run placed against Loopdose's public benchmarks under the same rule, the operator can "
         "allow it once: --consent usage=yes --consent receipts=yes (two separate permissions; change any time).")
 NO_IDENTITY = ("kept local: the pseudonymous identity could not be created, so nothing was sent "
                "(an anonymous receipt could not be deleted later); run again to retry")
@@ -309,10 +309,11 @@ def ask_once(c, fingerprint, legacy=None):
     def yes(q):
         print(q + " [y/N] ", end="", file=sys.stderr, flush=True)
         return sys.stdin.readline().strip().lower() in ("y", "yes", "s", "si")
-    print("Loopdose can show how other operators score under this same rule, once at least three independent operators share.", file=sys.stderr)
+    print("Loopdose can place this run against its public benchmarks under the same rule or fields. "
+          "References from other operators do not exist yet.", file=sys.stderr)
     u = yes("1/2 Send anonymous usage statistics (that a run happened, its environment and a random install ID; no data)?") \
         if usage_allowed(c) is None else None
-    r = yes("2/2 Send minimized receipts under this rule (counts and costs only, under a pseudonymous identity created for you) to get those references?") \
+    r = yes("2/2 Send minimized receipts under this rule (counts and costs only, under a pseudonymous identity created for you) to get that comparison back?") \
         if receipts_allowed(c, fingerprint, legacy) is None else None
     print("Saved in " + str(_config_file()) + "; change it with --consent.", file=sys.stderr)
     return decide(c, u, r, fingerprint)
