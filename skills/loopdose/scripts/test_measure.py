@@ -661,6 +661,29 @@ def _test_a_comparison_sends_both_receipts_only_with_a_saved_permission(self):
     self.assertEqual(_submits(self), [])
 
 
+def _test_route_stages_need_their_own_permission_and_conditions_travel(self):
+    """L199/L201: route stages leave only with --consent route=yes; sample conditions travel with the receipt."""
+    import os
+    run = json.load(open(os.path.join(self.dir.name, "run.json")))
+    run = {**run, "capability": {"id": "own.acme-invoices", "version": "3"},
+           "conditions": {"document_quality": "mixed", "languages": ["es"], "cost_basis": "invoice"},
+           "route": {"stages": [{"role": "ocr", "provider": "aws", "source": "declared"}, {"role": "review", "source": "observed"}]}}
+    _write(self, "run.json", run)
+    out = self._run("--consent", "usage=no", "--consent", "receipts=yes")
+    self.assertEqual(out["loopdose_network"]["route"], "kept local: allow it with --consent route=yes")
+    sent = _submits(self)[0]
+    self.assertNotIn("route", sent["receipt"])
+    self.assertNotIn("route_consent", sent)
+    self.assertEqual(sent["receipt"]["conditions"], {"document_quality": "mixed", "languages": ["es"], "cost_basis": "invoice"})
+    _write(self, "run.json", {**run, "contract": {**run["contract"], "volume": 31}})
+    self.calls.clear()
+    out = self._run("--consent", "route=yes")
+    self.assertEqual(out["loopdose_network"]["route"], "sent (2 stages)")
+    sent = _submits(self)[0]
+    self.assertEqual(sent["route_consent"], True)
+    self.assertEqual(len(sent["receipt"]["route"]["stages"]), 2)
+
+
 NetworkConsentTest.test_the_same_batch_is_never_counted_twice = _test_the_same_batch_is_never_counted_twice
 NetworkConsentTest.test_latency_and_links_are_sent_when_known = _test_latency_and_links_are_sent_when_known
 NetworkConsentTest.test_candidate_applies_an_explicit_revocation = _test_candidate_applies_an_explicit_revocation
@@ -668,3 +691,4 @@ NetworkConsentTest.test_rule_fingerprint_is_checked_before_anything_is_sent = _t
 NetworkConsentTest.test_evidence_mode_is_declared_not_assumed = _test_evidence_mode_is_declared_not_assumed
 NetworkConsentTest.test_receipts_permission_follows_the_rule_not_the_budget = _test_receipts_permission_follows_the_rule_not_the_budget
 NetworkConsentTest.test_a_comparison_sends_both_receipts_only_with_a_saved_permission = _test_a_comparison_sends_both_receipts_only_with_a_saved_permission
+NetworkConsentTest.test_route_stages_need_their_own_permission_and_conditions_travel = _test_route_stages_need_their_own_permission_and_conditions_travel

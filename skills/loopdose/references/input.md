@@ -12,6 +12,15 @@ Declare where the batch comes from in `evidence_mode`: `production_reported` for
 real work, `synthetic_benchmark` for a synthetic or benchmark sample (such as the public
 Challenge invoices). Without it the result is shown as production but marked as assumed,
 no receipt is sent and no shareable result is written.
+Optional `conditions` say what the sample was like, so runs on different samples are not pooled:
+`document_quality` (`clean`, `mixed`, `degraded` or `unknown`), `languages` (codes such as `es`),
+`period_start` and `period_end` (YYYY-MM-DD) and `cost_basis` (`invoice` for the amount billed,
+`list_price` for published prices times usage, `estimate`, `unknown`).
+An own route not in the catalog goes as `capability.id` `own.<name>` (needs the receipts permission,
+which creates a pseudonymous identity). Optional `route.stages` (each with `role`: ocr, extraction,
+model, review, tool or other; `source`: observed or declared; and optional `capability_id`,
+`provider`, `version`) are business information: they leave the machine only with
+`--consent route=yes`, saved per evaluation rule, or `LOOPDOSE_SHARE_ROUTE=1`.
 Optional: `decision_id`, the ID from the `choose_tool` answer this batch followed; and
 `latency_ms` on every unit (milliseconds, failures included) if you timed them. Only the
 median per unit is sent, never per-unit timings; timings on some units only are rejected.

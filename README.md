@@ -91,7 +91,7 @@ If the operator needs to measure their own results, establish whether a workflow
 
 Use the [existing Agent Skill](skills/loopdose/SKILL.md) with a genuine batch you already processed. Fix your acceptance rule, keep the same reference sample for both routes, include failures and retries, and enter only actual known costs. See the [local JSON input format](skills/loopdose/references/input.md). Declare `evidence_mode: production_reported` in real batch JSON (use `synthetic_benchmark` only for an explicitly synthetic experiment). Keep your input files outside shared repositories and use absolute paths to those private files in the commands below. This path does not run providers or spend money for you.
 
-If the Python SDK is not installed, review and install the published package (`loopdose>=0.6.0,<0.7`) in a virtual environment of your choice. From this SDK checkout, run the fictional demo first if helpful:
+If the Python SDK is not installed, review and install the published package (`loopdose>=0.7.0,<0.8`) in a virtual environment of your choice. From this SDK checkout, run the fictional demo first if helpful:
 
 ```sh
 python3 skills/loopdose/scripts/measure.py --demo
