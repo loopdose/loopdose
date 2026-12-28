@@ -8,9 +8,12 @@ import uuid
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-from loopdose import build_receipt, validate_contract, verify_run
+from loopdose import build_receipt, contract_fingerprint, validate_contract, verify_run
 
 SHARE_KIND = "loopdose.shareable-result/0.1"
+# Evidence modes the published SDK accepts. The batch declares its own: a synthetic or
+# benchmark sample must never be labelled as production (L185).
+EVIDENCE_MODES = ("production_reported", "synthetic_benchmark")
 # Network use (MASTERPLAN D15): two separate permissions, asked once and saved; a run
 # without a saved decision never blocks and sends nothing. Documents, values, unit IDs,
 # paths and keys are never sent.
@@ -73,6 +76,16 @@ def summary(r):
     return lines
 
 
+def evidence_mode(run):
+    """(mode, declared). Undeclared batches are shown as production_reported, flagged as assumed."""
+    mode = run.get("evidence_mode")
+    if mode is None:
+        return "production_reported", False
+    if mode not in EVIDENCE_MODES:
+        raise ValueError("evidence_mode must be one of " + ", ".join(EVIDENCE_MODES))
+    return mode, True
+
+
 def measure(run, *, demo=False):
     contract = validate_contract(run["contract"])
     items = run["items"]
@@ -96,7 +109,7 @@ def measure(run, *, demo=False):
     result = verify_run(contract, items)
     receipt = build_receipt(
         contract, result, run.get("capability", {"id": "own-workflow", "version": "1"}),
-        mode="synthetic_benchmark" if demo else "production_reported",
+        mode="synthetic_benchmark" if demo else evidence_mode(run)[0],
         currency=run["currency"], costs=_costs(run), retries=run.get("retries", 0),
     )
     return receipt, sample
@@ -143,9 +156,12 @@ def share_markdown(card):
 
 
 def with_rule(run, card):
-    """Use a shared result's rule for one's own batch; it must be the same rule."""
+    """Use a shared result's rule for one's own batch; it must be the same rule.
+    The card is checked against its own fingerprint before anything else happens (L185)."""
     if not isinstance(card, dict) or card.get("kind") != SHARE_KIND:
         raise ValueError("Not a shareable Loopdose result")
+    if contract_fingerprint(validate_contract(card["contract"])) != (card.get("result") or {}).get("contract_fingerprint"):
+        raise ValueError("Shared result fingerprint does not match its rule")
     if "contract" in run and validate_contract(run["contract"]) != validate_contract(card["contract"]):
         raise ValueError("Your batch has a different contract")
     return {**run, "contract": card["contract"]}
@@ -427,9 +443,21 @@ def main():
             if args.candidate:
                 second = load(args.candidate)
                 result = compare(first, with_rule(second, shared) if shared else second)
+                # A comparison sends nothing, but an explicit decision (a revocation above all) is saved.
+                if choices:
+                    c = load_consent()
+                    save_consent(decide(c, choices.get("usage"), choices.get("receipts"),
+                                        result["baseline"]["contract_fingerprint"]))
             else:
                 receipt, _ = measure(first)
+                if shared and receipt["contract_fingerprint"] != shared["result"]["contract_fingerprint"]:
+                    raise ValueError("Shared result fingerprint does not match its rule")
+                mode, declared = evidence_mode(first)
+                if args.share and not declared:
+                    raise ValueError("Declare evidence_mode before writing a shareable result")
                 result = {"summary": summary(receipt), "receipt": receipt}
+                if not declared:
+                    result["evidence_mode_declared"] = False
                 fp = receipt["contract_fingerprint"]
                 c = load_consent()
                 retry_pending_forget(c)
@@ -444,7 +472,10 @@ def main():
                 network = {}
                 if usage_allowed(c):
                     network["usage_stats"] = send_usage(c)
-                if receipts_allowed(c, fp):
+                if receipts_allowed(c, fp) and not declared:
+                    network["receipt"] = ("kept local: declare evidence_mode (" + " or ".join(EVIDENCE_MODES) +
+                                          ") in the batch before a receipt can be sent")
+                elif receipts_allowed(c, fp):
                     note = ensure_identity(c)
                     network.update(send_receipt(receipt, _identity_token(c)))
                     if note:
@@ -456,8 +487,6 @@ def main():
                         result["public_context"] = {"status": "unavailable"}
                 result["loopdose_network"] = network or {"sent": "nothing", "how_to_join": JOIN}
                 if shared:
-                    if receipt["contract_fingerprint"] != shared["result"]["contract_fingerprint"]:
-                        raise ValueError("Shared result fingerprint does not match its rule")
                     result["shared_result"] = {"summary": shared["summary"],
                                                "note": "Same rule, different samples: not a controlled comparison."}
                 if args.share:

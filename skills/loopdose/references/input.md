@@ -8,6 +8,10 @@ currency (0.02 = 2 cents), summed across the entire batch, including failures an
 retries; declare 0 only if actually known and use null or omit any unknown component.
 Integer millionths in `costs_micros` are still accepted instead, never both.
 `capability` and `retries` are optional (defaults: own-workflow version 1, 0 retries).
+Declare where the batch comes from in `evidence_mode`: `production_reported` for your own
+real work, `synthetic_benchmark` for a synthetic or benchmark sample (such as the public
+Challenge invoices). Without it the result is shown as production but marked as assumed,
+no receipt is sent and no shareable result is written.
 Do not put personal identifiers in capability IDs, versions, task names or units.
 
 ```json
@@ -22,6 +26,7 @@ Do not put personal identifiers in capability IDs, versions, task names or units
     }
   },
   "capability": {"id": "local-example", "version": "1"},
+  "evidence_mode": "production_reported",
   "currency": "EUR",
   "items": [
     {"id": "1", "reference": {"total": 12}, "output": {"total": 12}},
