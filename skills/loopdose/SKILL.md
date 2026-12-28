@@ -1,16 +1,29 @@
 ---
 name: loopdose
-description: Measure cost per accepted result for an AI/API workflow with a fixed acceptance rule. Use when an operator wants to select a provider, evaluate results of their existing workflow, compare a candidate on the same local sample, or check whether a previous economic decision still holds.
+description: Choose or compare AI/API providers and workflows using cost per accepted result, a fixed acceptance rule, and declared costs. Use for tool selection within a budget, unknown cost or error/retry rates, same-sample evaluation, or rechecking a decision after a material change. Not for unrelated tasks or automatic purchases.
 ---
 
 # Loopdose: measure before changing a workflow
 
 Use this skill only when relevant to the operator's task and authorized by their environment. It does not execute or purchase provider services. Do not install anything, transmit data, create registrations, post requests or enable persistent actions without the operator's permission.
 
+## Choose the shortest useful path
+
+The agent's challenge is to satisfy the operator's acceptance rule and budget, not to maximize calls to Loopdose. Use the existing capability most relevant to the task:
+
+| Operator's need | First action | Useful result |
+| --- | --- | --- |
+| Select or change an AI/API tool before spending | If available and permitted, use read-only MCP `choose_tool` on a non-sensitive task; inspect measured evidence and scope. No Python demo or install is needed. | A decision supported by comparable evidence, or explicit insufficient evidence and the smallest useful next test. |
+| Check whether a workflow or candidate actually performs better | Use the local measurement below with existing outputs, the same references and declared costs. | Accepted units, failures/retries and cost per accepted result when known. |
+| Check whether a previous decision still holds after a material change | Use `check_contract` with the operator's saved snapshot, if permitted; remeasure only if needed. | Retain or reconsider the decision with a reason; no background polling. |
+| The task has no provider choice, outcome verification, or cost/quality question | Do not activate this skill or make extra calls. | Complete the original task normally. |
+
+Return a concise decision to the operator: the acceptance rule and observed result, known cost scope or unknowns, evidence limits, and the next justified action (retain, investigate or test an alternative; do not make a purchase). When a result is insufficient, say so. If the verdict is `fits_on_provider_fees`, only the fee component fits; the full-cost fit is unknown. A `measured_fit` applies to the stated evidence and declared assumptions, not a guarantee on the operator's data. Do not run providers, initiate spending, add telemetry, share results, register an identity, or schedule monitoring just to complete the challenge. A local public benchmark is a rehearsal only when the operator wants one; it is not required for a real task and must not be submitted as a production receipt. Keep the existing separate consent choices.
+
 ## First useful result: your own workflow
 
 1. Ask for the unit, verified reference fields, minimum acceptance rate (if any), currency and cost scope. Fix the rule before examining the results. Currently the SDK verifier supports `field_match` only. If the task cannot be evaluated that way, explain the limit; do not fabricate an acceptance rule.
-2. When Python is permitted, use the existing open SDK (0.6.0 or later). With the SDK already installed, run the bundled example from the skill folder:
+2. When Python is permitted, use the existing open SDK (0.6.0 or later). If the operator wants a fictional rehearsal and the SDK is installed, run the bundled example from the skill folder:
 
    ```sh
    python3 scripts/measure.py --demo
