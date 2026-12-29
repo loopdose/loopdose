@@ -27,6 +27,40 @@ median per unit is sent, never per-unit timings; timings on some units only are 
 The same batch always gets the same receipt ID and is sent once; a changed batch is a new receipt.
 Do not put personal identifiers in capability IDs, versions, task names or units.
 
+
+## Reference quality and sample selection
+
+A structurally valid reference is not necessarily a correct or independent one.
+Before scoring, confirm which required fields were actually compared with the
+source document; a record-level approval or a retained prefilled value does not
+prove that every field was checked. The verifier checks equality against the
+references supplied; it cannot establish their provenance.
+
+- If values already checked against the source independently of the evaluated output exist, reuse them. Record the source,
+  selection method and coverage locally; keep the original outcome, including
+  failed extractions, for each selected unit.
+- If coverage is uncertain, select a random subset of the full original batch
+  before inspecting route results (including unflagged and failed units).
+  Re-read all required fields from the original documents with both outputs
+  hidden. Keep a correction-queue cohort separate from the random audit; report
+  the two separately rather than presenting a convenience sample as population
+  accuracy. For a comparison, freeze the selected IDs, checked references,
+  source inputs and rule for both routes.
+- Exclude unverified references from scoring without using them to label a route
+  incorrect. If a valid complete reference sample cannot be established, stop:
+  evidence is insufficient. Report the scope and exclusions locally.
+  `allow_unknown` means the value cannot be determined from the source, not
+  that nobody checked it. Never fill unchecked fields with null.
+- Account for all paid attempts, failures and retries that produced the batch.
+  Keep the cost/time of a new blind reference audit separately identified as
+  evaluation effort; do not silently add it to or omit it from a claimed
+  production cost. Report unknown costs as unknown.
+
+No new fields, permissions or network calls are required for these checks.
+They are local operator procedures, not independent certification. A second
+party has to actually perform and attest to an independent verification before
+it can be called that.
+
 ```json
 {
   "contract": {

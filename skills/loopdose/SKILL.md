@@ -24,7 +24,7 @@ Return a concise decision to the operator: the acceptance rule and observed resu
 
 ## First useful result: your own workflow
 
-1. Ask for the unit, verified reference fields, minimum acceptance rate (if any), currency and cost scope. Fix the rule before examining the results. Currently the SDK verifier supports `field_match` only. If the task cannot be evaluated that way, explain the limit; do not fabricate an acceptance rule.
+1. Ask for the unit, verified reference fields, minimum acceptance rate (if any), currency and cost scope. Fix the rule before examining the results. Confirm that each reference field was actually checked against its source, not copied from an extractor or inferred from a workflow approval. If that cannot be established, use a small blind random re-check of the full batch (including failures and unflagged units), or report insufficient evidence rather than a score. See [reference quality](references/input.md#reference-quality-and-sample-selection). Currently the SDK verifier supports `field_match` only. If the task cannot be evaluated that way, explain the limit; do not fabricate an acceptance rule.
 2. When Python is permitted, use the existing open SDK (0.7.0 or later). If the operator wants a fictional rehearsal and the SDK is installed, run the bundled example from the skill folder:
 
    ```sh
