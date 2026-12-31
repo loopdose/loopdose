@@ -1,6 +1,6 @@
 # Loopdose
 
-Loopdose's local recipe measures your own results under a portable acceptance rule, without an account or uploading documents. It shows accepted results, known costs and gaps, and compares runs on the same sample.
+Compare document extraction accuracy and cost per correct result on your own reviewed sample. The [local evaluation recipe](skills/loopdose/SKILL.md) checks two runs against the same ground truth and acceptance rule. The [public invoice OCR benchmark](docs/invoice-ocr-cost-per-correct-result.md) is a worked example you can inspect before installing anything.
 
 The SDK verifies existing outputs locally, compares your own runs and can trace provider calls you already make. External capability discovery and published benchmarks are optional sources of context. No account is needed for local measurement; the SDKs have no third-party dependencies.
 
@@ -19,9 +19,19 @@ A known subtotal is always **partial, a lower bound**. Missing costs are listed 
 
 ## PDF invoice OCR benchmark — accuracy and cost per correct invoice
 
-[Compare three ways to read invoice totals](https://loopdose.com/v2/invoice-ocr-benchmark) on 20 synthetic PDFs. Poppler text extraction got 8/20 totals right. Tesseract OCR and the text-first route with OCR fallback each got 20/20. These results cover one template. Provider fees were zero, but compute and review can still put a route over budget.
+The [invoice extraction comparison](https://github.com/loopdose/benchmarks/blob/main/evaluation/invoices-pdf-v1/comparison.json) scores the same 20 synthetic PDFs (8 digital, 8 scanned, 4 hybrid). The [ground truth](https://github.com/loopdose/benchmarks/blob/main/evaluation/invoices-pdf-v1/manifest.json) has one invoice number, date and gross amount per file. A missing total fails the exact match check.
 
-[Recheck the decision with two public requests](docs/invoice-ocr-cost-per-correct-result.md). No installation, account, provider call or upload required. If a colleague asks for a review, keep the source with the acceptance rule so they can check it.
+| Method | Correct totals | Recorded time on this sample |
+| --- | ---: | ---: |
+| Poppler `pdftotext` 24.02.0 | 8/20 | 0.23 s |
+| Tesseract OCR 5.3.4 | 20/20 | 8.22 s |
+| Text first, then OCR fallback on 12 files | 20/20 | 5.31 s |
+
+On this template, text first saved about 35% of the recorded processing time compared with OCR alone. Provider fees were zero. Full cost is unknown. To compare your own runs, count all attempts, retries, compute, setup and human review in the spend. Divide by the number of correct results. If none pass, the cost per correct result is undefined.
+
+[Inspect the separate Tesseract 5.5.0 measurement file](https://github.com/loopdose/benchmarks/blob/main/evaluation/invoices-pdf-v1/comparison-tesseract-5.5.0.json). The per-invoice field matches give 20/20 on the total alone and 17/20 on invoice number, date and total together. To recheck a 90% requirement, count the invoices in `candidates[0].items` where every required flag in `fields` is true. At least 18 must pass. Machines and rasterizers differed across runs. These results cannot establish a software regression.
+
+[Recheck the decision with two public requests](docs/invoice-ocr-cost-per-correct-result.md) or [view the comparison in a browser](https://loopdose.com/v2/invoice-ocr-benchmark). No installation, account, provider call or upload required. In a requested review, include the exact measurement URL with the field rule and threshold so the next reviewer can verify the calculation.
 
 ### Optional: consult external evidence
 
