@@ -42,9 +42,13 @@ For the second request append `&other_cost_per_result=0.012` inside the quotes. 
 
 If a colleague needs to review a change, keep the source with the rule and the specific assumptions you actually used. A summary with just the winning route cannot be replayed. For example:
 
-> Check the invoice total exactly, count omissions as failures and require 90% accuracy. Compare total spend per correct invoice against the one-cent cap. Recheck the public fee assumptions at https://loopdose.com/v2/invoice-ocr-benchmark#review. For a change of fields or software version, verify the run at https://github.com/loopdose/benchmarks/tree/main/evaluation/invoices-pdf-v1.
+> Check exact invoice totals. Count omissions as failures. Require at least 90% correct and at most USD 0.01 per correct invoice.
+>
+> Cost assumptions · https://loopdose.com/v2/invoice-ocr-benchmark#review
+>
+> Tesseract 5.5.0 field matches for each invoice · https://github.com/loopdose/benchmarks/blob/main/evaluation/invoices-pdf-v1/comparison-tesseract-5.5.0.json
 
-The next reviewer can use any method. Keep private data, results and permissions local. For a decision on your own outputs, the [local recipe](../skills/loopdose/SKILL.md) requires the Python SDK. It is separate from this public example.
+When a short note will travel separately, include the exact public URL you checked in the note itself. The next reviewer can use any method. Keep private data, results and permissions local. For a decision on your own outputs, the [local recipe](../skills/loopdose/SKILL.md) requires the Python SDK. It is separate from this public example.
 
 ### Optional feedback on reuse
 
