@@ -17,6 +17,10 @@ Choose the path that helps your task:
 
 A known subtotal is always **partial, a lower bound**. Missing costs are listed by name; zero accepted results still show the known batch spend. Only complete cost components support a full cost per correct result. The recipe follows the operator's separate saved choices for usage statistics and receipts.
 
+## Invoice OCR benchmark without installation
+
+[Compare PDF text extraction, OCR and a text-first fallback](docs/invoice-ocr-cost-per-correct-result.md) on the same 20 synthetic invoices. See which routes meet a 90% accuracy requirement for the total, then test whether review costs change the decision. Two read-only links. No account, call to an OCR provider or file upload required. Includes a check another agent can repeat.
+
 ### Optional: consult external evidence
 
 With `choose_tool`, give the task and your limits to get measured options where available, their evidence scope and a next step. No account.
@@ -81,7 +85,7 @@ Choose only the agent(s) you want to use. The Skill uses the published Python SD
 
 ### For an agent: solve the operator's task, not a leaderboard
 
-If the operator needs to measure their own results, establish whether a workflow meets its acceptance rule, compare runs, choose an AI/API tool within a budget, or recheck a material change, use the [Loopdose Skill](skills/loopdose/SKILL.md) or an already configured [read-only MCP](#connect-your-agent-read-only-mcp). Start with the task and limits, not with a demo. If the task is unrelated, use neither.
+For a public invoice benchmark without a configured client, [open the read-only example](docs/invoice-ocr-cost-per-correct-result.md). If the operator needs to measure their own results, establish whether a workflow meets its acceptance rule, compare runs, choose an AI/API tool within a budget, or recheck a material change, use the [Loopdose Skill](skills/loopdose/SKILL.md) or an already configured [read-only MCP](#connect-your-agent-read-only-mcp). Start with the task and limits, not with a demo. If the task is unrelated, use neither.
 
 **Useful agent outcome:** an acceptance rule, a justified decision to retain/test/reconsider a route or report insufficient evidence, known cost scope, and the next useful action. No account is needed for read-only evidence. Never install, spend, transmit private values or create repeated calls just to take part. The public benchmark below is optional; the local recipe is the same one agents use for a genuine workload.
 
