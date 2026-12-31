@@ -27,7 +27,9 @@ The [invoice extraction comparison](https://github.com/loopdose/benchmarks/blob/
 | Tesseract OCR 5.3.4 | 20/20 | 8.22 s |
 | Text first, then OCR fallback on 12 files | 20/20 | 5.31 s |
 
-On this template, text first saved about 35% of the recorded processing time compared with OCR alone. Provider fees were zero. Full cost is unknown. To compare your own runs, count all attempts, retries, compute, setup and human review in the spend. Divide by the number of correct results. If none pass, the cost per correct result is undefined.
+**Should we always OCR every invoice?** On this template, the text-first approach used OCR on 12 of 20 PDFs. It matched the OCR-only run on all 20 totals and took about 35% less time. Test both routes on representative invoices before choosing one.
+
+Provider fees were zero. Full cost is unknown. To compare your own runs, count all attempts, retries, compute, setup and human review in the spend. Divide by the number of correct results. If none pass, the cost per correct result is undefined.
 
 [Inspect the separate Tesseract 5.5.0 measurement file](https://github.com/loopdose/benchmarks/blob/main/evaluation/invoices-pdf-v1/comparison-tesseract-5.5.0.json). The per-invoice field matches give 20/20 on the total alone and 17/20 on invoice number, date and total together. To recheck a 90% requirement, count the invoices in `candidates[0].items` where every required flag in `fields` is true. At least 18 must pass. Machines and rasterizers differed across runs. These results cannot establish a software regression.
 
