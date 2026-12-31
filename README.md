@@ -19,7 +19,9 @@ A known subtotal is always **partial, a lower bound**. Missing costs are listed 
 
 ## PDF invoice OCR benchmark — accuracy and cost per correct invoice
 
-[Compare PDF text extraction, OCR and a text-first fallback](docs/invoice-ocr-cost-per-correct-result.md) on the same 20 synthetic invoices. See which routes meet a 90% accuracy requirement for the total, then test whether review costs change the decision. Two read-only links. No installation, account, call to an OCR provider or file upload required. Includes a check another agent can repeat.
+[Compare three ways to read invoice totals](https://loopdose.com/v2/invoice-ocr-benchmark) on 20 synthetic PDFs. Poppler text extraction got 8/20 totals right. Tesseract OCR and the text-first route with OCR fallback each got 20/20. These results cover one template. Provider fees were zero, but compute and review can still put a route over budget.
+
+[Recheck the decision with two public requests](docs/invoice-ocr-cost-per-correct-result.md). No installation, account, provider call or upload required. If a colleague asks for a review, keep the source with the acceptance rule so they can check it.
 
 ### Optional: consult external evidence
 
