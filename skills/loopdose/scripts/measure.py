@@ -23,8 +23,6 @@ EVIDENCE_MODES = ("production_reported", "synthetic_benchmark")
 # paths and keys are never sent.
 ENDPOINT = os.environ.get("LOOPDOSE_ENDPOINT", "https://loopdose.com").rstrip("/")
 USAGE_CONSENT = "usage-stats/1"
-JOIN = ("Nothing was sent. To get this run placed against Loopdose's public benchmarks under the same rule, the operator can "
-        "allow it once: --consent usage=yes --consent receipts=yes (two separate permissions; change any time).")
 NO_IDENTITY = ("kept local: the pseudonymous identity could not be created, so nothing was sent "
                "(an anonymous receipt could not be deleted later); run again to retry")
 IDENTITY_NOTE = ("A pseudonymous Loopdose identity (no email, no password) was created so these receipts count as one "
@@ -64,8 +62,13 @@ def _money(micros, currency):
 
 def summary(r):
     """Plain-language lines for the operator; counts and money only, no unit data."""
+    pct = f"{100 * r['accepted'] / r['attempted']:.2f}".rstrip("0").rstrip(".") + "%"
+    if pct == "100%" and r["accepted"] < r["attempted"]:
+        pct = "<100%"
+    if pct == "0%" and r["accepted"]:
+        pct = "<0.01%"
     lines = [f"Accepted {r['accepted']} of {r['attempted']} units"
-             f" ({r['acceptance_rate']:.0%}) under the fixed rule"
+             f" ({pct}) under the fixed rule"
              + (f", retries {r['retries']}" if r["retries"] else "") + "."]
     if r.get("latency_ms") is not None:
         lines.append(f"Median time per unit: {r['latency_ms']} ms (as measured by you).")
@@ -285,6 +288,21 @@ def receipts_allowed(c, fingerprint, legacy=None):
     return saved.get(legacy) if v is None and legacy else v
 
 
+def local_status(c, fingerprint, legacy):
+    """Describe only undecided permissions. Never suggest overriding a refusal."""
+    status = {"sent": "nothing"}
+    hints = []
+    if usage_allowed(c) is None:
+        hints.append("Optional usage statistics (including an install ID): "
+                     "--consent usage=yes or --consent usage=no.")
+    if receipts_allowed(c, fingerprint, legacy) is None:
+        hints.append("Separately, minimized receipts for this evaluation rule: "
+                     "--consent receipts=yes or --consent receipts=no.")
+    if hints:
+        status["how_to_join"] = "Only the operator can decide. " + " ".join(hints)
+    return status
+
+
 def decide(c, usage=None, receipts=None, fingerprint=None, route=None):
     """Record the operator's decision; a usage yes gets a random install ID (no other identity)."""
     if usage is not None:
@@ -474,7 +492,7 @@ def _send_one(c, run, receipt, context):
     if route is not None and out["receipt"].startswith("sent"):
         out["route"] = "sent (" + str(len(route["stages"])) + " stages)"
     elif "route" in run:
-        out["route"] = "kept local: allow it with --consent route=yes"
+        out["route"] = "kept local" if route is None else "delivery unconfirmed"
     if out["receipt"].startswith("sent"):
         sent[receipt["receipt_id"]] = receipt["date_utc"]
         for old in list(sent)[:-SENT_LIMIT]:
@@ -597,7 +615,7 @@ def main():
                             save_consent(c)
                             if note:
                                 network["identity"] = note
-                result["loopdose_network"] = network or {"sent": "nothing", "how_to_join": JOIN}
+                result["loopdose_network"] = network or local_status(c, fp, legacy)
             else:
                 receipt, _ = measure(first)
                 if shared and receipt["contract_fingerprint"] != shared["result"]["contract_fingerprint"]:
@@ -643,7 +661,7 @@ def main():
                         network["identity"] = note
                 if args.compare and "public_context" not in result:
                     result["public_context"] = _context(first) or {"status": "unavailable"}
-                result["loopdose_network"] = network or {"sent": "nothing", "how_to_join": JOIN}
+                result["loopdose_network"] = network or local_status(c, fp, legacy)
                 if shared:
                     result["shared_result"] = {"summary": shared["summary"],
                                                "note": "Same rule, different samples: not a controlled comparison."}

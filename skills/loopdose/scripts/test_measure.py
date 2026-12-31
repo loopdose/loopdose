@@ -73,6 +73,16 @@ if __name__ == "__main__":
 class FirstValueTest(unittest.TestCase):
     """L180: an operator's own minimal batch, run as a command from a clean folder."""
 
+    def test_summary_keeps_fractional_percentages_and_never_rounds_a_miss_to_perfect(self):
+        from measure import summary
+        a, _ = demo_runs()
+        receipt, _ = measure(a)
+        for accepted, attempted, percent in ((37, 40, "92.5%"), (35, 40, "87.5%"),
+                                              (20000, 20001, "<100%"), (40, 40, "100%")):
+            r = dict(receipt, accepted=accepted, attempted=attempted,
+                     acceptance_rate=round(accepted / attempted, 4))
+            self.assertIn("(" + percent + ")", summary(r)[0])
+
     def test_partial_costs_show_each_known_component_and_name_the_unknowns(self):
         from measure import summary
         a, _ = demo_runs()
@@ -372,6 +382,20 @@ class NetworkConsentTest(unittest.TestCase):
         out = self._run()
         self.assertEqual(out["loopdose_network"]["sent"], "nothing")
         self.assertIn("--consent usage=yes", out["loopdose_network"]["how_to_join"])
+        self.assertEqual(self.calls, [])
+
+    def test_local_hints_respect_each_denial_on_single_runs_and_pairs(self):
+        first = self._run("--consent", "usage=no")["loopdose_network"]
+        self.assertNotIn("usage=yes", first.get("how_to_join", ""))
+        self.assertIn("receipts=yes", first["how_to_join"])
+        for args in (["--consent", "receipts=no"], [], ["--candidate", "run.json"]):
+            self.assertEqual(self._run(*args)["loopdose_network"], {"sent": "nothing"})
+        self.assertEqual(self.calls, [])
+
+    def test_receipt_denial_does_not_prompt_to_share_again(self):
+        net = self._run("--consent", "receipts=no")["loopdose_network"]
+        self.assertIn("usage=yes", net["how_to_join"])
+        self.assertNotIn("receipts=yes", net["how_to_join"])
         self.assertEqual(self.calls, [])
 
     def test_two_permissions_are_separate_and_saved_once(self):
@@ -695,11 +719,17 @@ def _test_route_stages_need_their_own_permission_and_conditions_travel(self):
            "route": {"stages": [{"role": "ocr", "provider": "aws", "source": "declared"}, {"role": "review", "source": "observed"}]}}
     _write(self, "run.json", run)
     out = self._run("--consent", "usage=no", "--consent", "receipts=yes")
-    self.assertEqual(out["loopdose_network"]["route"], "kept local: allow it with --consent route=yes")
+    self.assertEqual(out["loopdose_network"]["route"], "kept local")
     sent = _submits(self)[0]
     self.assertNotIn("route", sent["receipt"])
     self.assertNotIn("route_consent", sent)
     self.assertEqual(sent["receipt"]["conditions"], {"document_quality": "mixed", "languages": ["es"], "cost_basis": "invoice"})
+    _write(self, "run.json", {**run, "contract": {**run["contract"], "volume": 30}})
+    self.calls.clear()
+    out = self._run("--consent", "route=no")
+    self.assertEqual(out["loopdose_network"]["route"], "kept local")
+    self.assertNotIn("route", _submits(self)[0]["receipt"])
+    self.assertNotIn("route_consent", _submits(self)[0])
     _write(self, "run.json", {**run, "contract": {**run["contract"], "volume": 31}})
     self.calls.clear()
     out = self._run("--consent", "route=yes")
