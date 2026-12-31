@@ -187,9 +187,12 @@ def shareable(run, receipt):
         "summary": summary(receipt),
         "reproduce": {
             "skill": SKILL_URL, "sdk": SDK_RANGE,
-            "steps": ["Save this file locally.",
-                      "Prepare your own batch (references/input.md) without a contract.",
-                      "python3 scripts/measure.py --input your-run.json --rule this-file.json"],
+            "steps": ["Review the rule, local permissions and saved consent settings. "
+                       "Save the shared JSON as result.json. The Markdown is for reading only.",
+                      "Prepare your own verified batch (references/input.md) without a contract. "
+                      "From the Skill folder, run the following command.",
+                      "python3 scripts/measure.py --input your-run.json --rule result.json",
+                      "To compare two of your runs on the same sample, add --candidate candidate.json."],
         },
         "limits": ["Self-reported by the operator; not independently verified or certified.",
                    "Another sample under the same rule is not a controlled comparison.",

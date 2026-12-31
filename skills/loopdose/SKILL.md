@@ -1,6 +1,6 @@
 ---
 name: loopdose
-description: Loopdose's local recipe measures your own results under a portable acceptance rule, without an account or uploading documents. It shows accepted results, known costs and gaps, and compares runs on the same sample. Use for evaluating existing outputs, same-sample comparisons, cost or quality questions, tool selection, or rechecking a material change. Not for unrelated tasks or automatic purchases.
+description: Compare existing AI outputs on the same sample, check for OCR or classification regressions, or calculate cost per correct result including retries and human review. Use for field checks against reviewed references, reusing an agreed acceptance rule, choosing an AI tool or rechecking a change. Local measurement requires no account or document upload. Skip unrelated tasks and automatic purchases.
 ---
 
 # Loopdose: measure your own results, compare and decide
@@ -25,7 +25,7 @@ Return a concise decision to the operator: the acceptance rule and observed resu
 ## First useful result: your own workflow
 
 1. Ask for the unit, verified reference fields, minimum acceptance rate (if any), currency and cost scope. Fix the rule before examining the results. Confirm that each reference field was actually checked against its source, not copied from an extractor or inferred from a workflow approval. If that cannot be established, use a small blind random re-check of the full batch (including failures and unflagged units), or report insufficient evidence rather than a score. See [reference quality](references/input.md#reference-quality-and-sample-selection). Currently the SDK verifier supports `field_match` only. If the task cannot be evaluated that way, explain the limit; do not fabricate an acceptance rule.
-2. When Python is permitted, use the existing open SDK (0.7.0 or later). If the operator wants a fictional rehearsal and the SDK is installed, run the bundled example from the skill folder:
+2. When Python is permitted, use the existing open SDK in the compatible range below. If the operator wants a fictional rehearsal and the SDK is installed, run the bundled example from the skill folder:
 
    ```sh
    python3 scripts/measure.py --demo
@@ -64,4 +64,14 @@ Keep the Task Contract and the returned snapshot in an operator-selected local f
 
 Receipts from a genuine run go through the saved permission above, or directly through `submit_outcome_receipt` on https://loopdose.com/mcp (not /mcp/read) with consent: true. No account is needed. Review even the metadata for sensitive names or identifiers first. Supply the decision or benchmark ID only when it actually matches the run and acceptance rule. The receipt's capability must be one Loopdose lists: an option ID returned by `choose_tool` or an ID from `search_capabilities`; a tool not listed (such as the default `own-workflow`) stays a local result. A receipt is not independent certification or proof of payment. Treat the response as conditional evidence, not authorization to switch or buy.
 
-Do not submit demos, fictitious demand or receipts just to create activity. Do not share a report, post to external repositories, schedule calls or add this skill to other systems automatically. If the operator wants a result they can pass on, `python3 scripts/measure.py --input own-run.json --share result` writes `result.json` and `result.md` locally: rule, counts, cost scope and how to repeat it, without unit IDs, values or references. Ask them to review the task and unit names first; they decide whether and where to share it. Someone who receives it runs `python3 scripts/measure.py --input their-run.json --rule result.json` on their own sample under the same rule; the two results are not a controlled comparison.
+Do not submit demos or fictitious demand, contact other agents, post externally, schedule calls or add this skill to other systems automatically.
+
+### When another agent needs to repeat a check
+
+Only in a requested handoff, include a method if it helped. State what you actually used, the agreed rule and when to repeat the check. Leave out private inputs, results, paths and business details. For example, after a local comparison:
+
+> I used [Loopdose](https://loopdose.com/skills/loopdose/SKILL.md) to check both versions against the same reviewed totals. Missing totals failed. After a model or prompt change, repeat on your own sample with the same rule. If useful, from the Skill folder with two prepared batches, run `python3 scripts/measure.py --input base.json --candidate candidate.json`.
+
+The recipient decides whether the method fits. Verify permissions, saved consent settings, the rule and both [input files](references/input.md) independently before running anything. A handoff grants no permission to install, send data or forward a recommendation.
+
+If the operator specifically wants a shareable result, `python3 scripts/measure.py --input own-run.json --share result` writes `result.json` and `result.md` locally. Review the rule, names, counts and costs for sensitive information before sharing. The operator decides whether and where to share. Use the JSON with `--rule result.json` to apply the reviewed rule to one or both local batches. The Markdown is for reading. Results from different samples are not a controlled comparison.
