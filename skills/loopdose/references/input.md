@@ -90,7 +90,11 @@ it can be called that.
 The script returns a plain-language `summary` and the existing SDK receipt and, when comparing two batches,
 observed acceptance and (only if complete) cost differences. It validates matching
 reference samples in memory; no reference hashes or unit values are returned.
-The output is local and not submitted. Save it only where authorized.
+The report stays local. Before running, check saved and environment permissions.
+Usage statistics and minimized receipts have separate controls. If receipt sharing
+is enabled, comparing two batches can send a receipt for each, without asking
+again. Sharing route stages needs a separate permission. Save reports only where
+authorized.
 A candidate with changed unit IDs, references, contract or currency is not a
 comparison under this recipe. Different input versions and nonreplicated results
 are not controlled evidence even if their references match; use the same inputs,
