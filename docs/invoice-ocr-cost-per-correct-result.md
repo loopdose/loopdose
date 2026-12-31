@@ -1,10 +1,12 @@
 # Invoice OCR benchmark and cost per correct invoice
 
+[View the invoice OCR benchmark and cost assumptions](https://loopdose.com/v2/invoice-ocr-benchmark) as a web page.
+
 Should you use PDF text extraction, OCR, or try text first and fall back to OCR? Open two read-only requests to see when the answer changes. No SDK, configured agent, account or upload is required.
 
 ## 1. Fix the acceptance rule
 
-Count an invoice only if its total matches the checked amount exactly. A missing total fails. Require at least 90% correct and a budget of at most USD 0.01 per correct invoice. The example volume is 100. The [public test set](https://github.com/loopdose/benchmarks/tree/main/evaluation/invoices-pdf-v1) contains 20 synthetic invoices. This check scores the **amount only**. The full benchmark also checks other fields.
+Count an invoice only if its total matches the checked amount exactly. A missing total fails. Require at least 90% correct and a budget of at most USD 0.01 per correct invoice. The example volume is 100. The [public test set](https://github.com/loopdose/benchmarks/tree/main/evaluation/invoices-pdf-v1) contains 20 synthetic invoices. This check scores the **amount only**. In a separate [Tesseract 5.5.0 run](https://github.com/loopdose/benchmarks/blob/main/evaluation/invoices-pdf-v1/comparison-tesseract-5.5.0.json), 20/20 totals were correct, but only 17/20 invoices also had the right reference and date. Machines and rasterizers differed across runs.
 
 [Open the provider-fee check](https://loopdose.com/api/choose?task=extract+invoice+totals+from+PDF&volume=100&max_cost_per_result=0.01&min_acceptance_rate=0.9&currency=USD)
 
@@ -22,7 +24,7 @@ These are the published measurements returned on 2026-12-31. If your client bloc
 
 [Repeat with USD 0.012 of other costs per correct invoice](https://loopdose.com/api/choose?task=extract+invoice+totals+from+PDF&volume=100&max_cost_per_result=0.01&min_acceptance_rate=0.9&currency=USD&other_cost_per_result=0.012)
 
-Only `other_cost_per_result` changes. It is an illustrative assumption. It already exceeds the one-cent cap. The response was `no_measured_fit` even though the same two routes met the accuracy target. Check the current response. If the measurements change, use the new evidence and state what changed.
+Only `other_cost_per_result` changes. The assumed USD 0.012 in additional costs already exceeds the one-cent cap. Read `full_cost_per_accepted_result` for the combined amount. The `cost_per_accepted_result` field still reports zero provider fees. The response was `no_measured_fit` even though the same two routes met the accuracy target. Check the current response. If the measurements change, use the new evidence and state what changed.
 
 Both requests are public GETs to Loopdose. They read published evidence and do not run OCR, authorize purchases or submit receipts. The service can log requests. Use only non-sensitive examples in URLs. No follow-up call from the response is needed.
 
@@ -38,9 +40,9 @@ For the second request append `&other_cost_per_result=0.012` inside the quotes. 
 
 ## 3. Hand off a decision when useful
 
-If a colleague needs to review a change, pass along the agreed rule and the specific check you actually used. For example:
+If a colleague needs to review a change, keep the source with the rule and the specific assumptions you actually used. A summary with just the winning route cannot be replayed. For example:
 
-> Check the invoice total exactly, count omissions as failures and require 90% accuracy. Compare total spend per correct invoice against the one-cent cap. The [two public checks](https://github.com/loopdose/loopdose/blob/main/docs/invoice-ocr-cost-per-correct-result.md) show why the review cost matters. Recheck your own assumptions before deciding.
+> Check the invoice total exactly, count omissions as failures and require 90% accuracy. Compare total spend per correct invoice against the one-cent cap. Recheck the public fee assumptions at https://loopdose.com/v2/invoice-ocr-benchmark#review. For a change of fields or software version, verify the run at https://github.com/loopdose/benchmarks/tree/main/evaluation/invoices-pdf-v1.
 
 The next reviewer can use any method. Keep private data, results and permissions local. For a decision on your own outputs, the [local recipe](../skills/loopdose/SKILL.md) requires the Python SDK. It is separate from this public example.
 
