@@ -236,11 +236,31 @@ class PortableResultTest(unittest.TestCase):
             self.assertEqual(card["kind"], "loopdose.shareable-result/0.1")
             self.assertIn("Full cost per accepted result: 0.02 EUR.", md)
             self.assertIn("--rule", md)
+            self.assertIn("JSON", md)
+            self.assertIn("Markdown", md)
+            self.assertIn("--rule result.json", md)
+            self.assertIn("permissions", md)
+            self.assertNotIn("this-file.json", md)
             q = self._run(["--input", "b.json", "--rule", "result.json"], d)
             self.assertEqual(q.returncode, 0, q.stderr)
             out = json.loads(q.stdout)
             self.assertEqual(out["receipt"]["contract_fingerprint"], card["result"]["contract_fingerprint"])
             self.assertIn("not a controlled comparison", out["shared_result"]["note"])
+            # A second agent can reuse the same rule across two local runs.
+            # The sender's sample is never used as one of those runs.
+            changed = copy.deepcopy(b)
+            changed["items"][0]["output"] = {}
+            with open(os.path.join(d, "changed.json"), "w", encoding="utf-8") as f:
+                json.dump(changed, f)
+            p = self._run(["--input", "b.json", "--candidate", "changed.json",
+                           "--rule", "result.json"], d)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            pair = json.loads(p.stdout)
+            self.assertEqual(pair["baseline"]["accepted"], 1)
+            self.assertEqual(pair["candidate"]["accepted"], 0)
+            self.assertEqual(pair["loopdose_network"]["sent"], "nothing")
+            self.assertNotIn("shared_files", pair)
+            self.assertEqual(self._run(["--input", "b.json", "--rule", "result.md"], d).returncode, 2)
             # A batch with another rule cannot borrow the shared result.
             b["contract"] = {**a["contract"], "unit": "page"}
             with open(os.path.join(d, "b.json"), "w", encoding="utf-8") as f:
