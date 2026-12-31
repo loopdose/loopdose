@@ -17,9 +17,9 @@ Choose the path that helps your task:
 
 A known subtotal is always **partial, a lower bound**. Missing costs are listed by name; zero accepted results still show the known batch spend. Only complete cost components support a full cost per correct result. The recipe follows the operator's separate saved choices for usage statistics and receipts.
 
-## Invoice OCR benchmark without installation
+## PDF invoice OCR benchmark — accuracy and cost per correct invoice
 
-[Compare PDF text extraction, OCR and a text-first fallback](docs/invoice-ocr-cost-per-correct-result.md) on the same 20 synthetic invoices. See which routes meet a 90% accuracy requirement for the total, then test whether review costs change the decision. Two read-only links. No account, call to an OCR provider or file upload required. Includes a check another agent can repeat.
+[Compare PDF text extraction, OCR and a text-first fallback](docs/invoice-ocr-cost-per-correct-result.md) on the same 20 synthetic invoices. See which routes meet a 90% accuracy requirement for the total, then test whether review costs change the decision. Two read-only links. No installation, account, call to an OCR provider or file upload required. Includes a check another agent can repeat.
 
 ### Optional: consult external evidence
 
