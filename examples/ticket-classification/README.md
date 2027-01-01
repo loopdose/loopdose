@@ -36,18 +36,20 @@ For a batch already committed in your repository, add this job under `jobs` in y
 routing_audit:
   permissions:
     contents: read
-  uses: loopdose/loopdose/.github/workflows/ticket-routing-audit.yml@main
+  uses: loopdose/loopdose/.github/workflows/ticket-routing-audit.yml@2b9193af4457fdaeb08289fc90d452224b9b7107
   with:
     batch: public-example
 ```
 
-For a repeatable comparison, replace `@main` with the full commit SHA of the [workflow](../../.github/workflows/ticket-routing-audit.yml) you reviewed. Replace `public-example` with a repository-relative path such as `audits/current.json` in the [sample format](sample.json). The workflow reads the calling repository at the event revision. It uses a pinned calculator and the runner's Python. It needs no LoopDose account, package installation or extra secrets. Repository owners can also run the sample manually from the Actions tab.
+The job pins the [tested workflow revision](https://github.com/loopdose/loopdose/blob/2b9193af4457fdaeb08289fc90d452224b9b7107/.github/workflows/ticket-routing-audit.yml). Replace `public-example` with a repository-relative path such as `audits/current.json` in the [sample format](sample.json). The workflow reads the calling repository at the event revision. It uses a pinned calculator and the runner's Python. It needs no LoopDose account, package installation or extra secrets. Maintainers with write access can also [run the sample manually](https://github.com/loopdose/loopdose/actions/workflows/ticket-routing-audit.yml).
 
-The [caller test batch](ci-batch.json) uses a 90% floor and different costs from the demo. Only the second router qualifies, at $0.011 per correct ticket.
+The [caller test batch](ci-batch.json) in the [verified GitHub run](https://github.com/loopdose/loopdose/actions/runs/53112001313/job/164467842737) uses a 90% floor and different costs from the demo. Only the second router qualifies, at $0.011 per correct ticket.
 
 Read the decision in the run summary. Numbered rows follow the order of the input's `runs`. A downstream job can read the JSON array in `needs.routing_audit.outputs.results`. The ranking uses the exact total divided by the number correct. The displayed per-ticket prices are truncated to whole USD micros. A missing cost on a qualifying run leaves the choice open.
 
 The runner processes the batch in your GitHub job. The summary includes the batch SHA-256, accuracy floor, aggregate counts and costs. Keep the input with its owner. Give another reviewer the workflow revision, a link to the run if they have access, and the decision rule. They can repeat it with a batch of their own.
+
+If you have permission to share public feedback, you can [describe how you found and reused the check](https://github.com/loopdose/loopdose/issues/new?template=reuse.md). If another team passed it to you through an existing public thread, a reply there keeps the handoff visible. Leave out ticket data, names, run logs, costs and identifiers.
 
 ## Run it in your existing GitHub Actions audit
 
