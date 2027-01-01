@@ -49,7 +49,9 @@ routing_audit:
     batch: public-example
 ```
 
-The job pins the [tested workflow revision](https://github.com/loopdose/loopdose/blob/e69056fb7076f9d3bd752b315859169bbd1e2d73/.github/workflows/ticket-routing-audit.yml). Replace `public-example` with a repository-relative path such as `audits/current.json` in the [sample format](sample.json). The workflow reads the calling repository at the event revision. It uses a pinned calculator and the runner's Python. It needs no LoopDose account, package installation or extra secrets.
+**What will run in my repository?** Review the [pinned workflow](https://github.com/loopdose/loopdose/blob/e69056fb7076f9d3bd752b315859169bbd1e2d73/.github/workflows/ticket-routing-audit.yml) before enabling it. Both checkouts use the [same GitHub action](https://github.com/actions/checkout/blob/3d3c42e5aac5ba805825da76410c181273ba90b1/action.yml) with `persist-credentials: false`. One reads the [calculator and sample](https://github.com/loopdose/loopdose/tree/9a48a5d75056be65cc76732048d3701fe9675c83/examples/ticket-classification) and [Python SDK](https://github.com/loopdose/loopdose/tree/9a48a5d75056be65cc76732048d3701fe9675c83/python/src/loopdose) at a fixed commit. The other reads your repository at the event revision only when you supply a file. The job uses the runner's Python and needs no package install, LoopDose account or additional secrets. The runner image and its Python version can change.
+
+For a reviewed batch in an existing workflow, replace `public-example` with a repository-relative path such as `audits/current.json` in the [sample format](sample.json).
 
 **Cross-repository example.** [The receiving job](https://github.com/loopdose/benchmarks/actions/runs/53118566588/job/164488419765) in LoopDose's benchmarks repository verified a [different five-ticket batch](https://github.com/loopdose/benchmarks/blob/008cb1a9e3ef8bcbde4f4ffe174d185e404ac669/evaluation/ticket-routing/batch.json) at 90%. A was cheaper but missed the floor (4/5). B qualified (5/5, $0.012 per correct ticket). Both repositories belong to LoopDose.
 
