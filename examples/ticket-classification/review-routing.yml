@@ -1,0 +1,21 @@
+# Save as .github/workflows/review-routing.yml in the receiving repository.
+# Supply audits/current.json in the format linked below. Use fictional data
+# for a public trial. The run summary contains aggregate counts and costs.
+# https://github.com/loopdose/loopdose/blob/main/examples/ticket-classification/README.md#review-each-new-batch-in-a-pull-request
+name: Review ticket routing
+
+'on':
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - audits/current.json
+
+permissions:
+  contents: read
+
+jobs:
+  routing_audit:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    uses: loopdose/loopdose/.github/workflows/ticket-routing-audit.yml@e69056fb7076f9d3bd752b315859169bbd1e2d73
+    with:
+      batch: audits/current.json
