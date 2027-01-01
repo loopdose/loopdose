@@ -12,11 +12,17 @@ assignees: ''
 
 ## Score comparison
 
-Record the expected score before running the check. Use the same metric and scale for the actual score. If the check did not run, write “Not run” in the actual score column.
+Before the run, record the expected score and a separate acceptance rule for each required case. Include the unit, comparison operator and cutoff (for example, accuracy ≥ 95% or cost ≤ $0.10 per ticket). Equality passes for ≥ and ≤. Compare the unrounded measurement in the same units. If any required result is missing, mark it **Not run** and keep the decision open. Accept the change only when every required case passes.
 
-| Test case | Metric and scale | Expected score | Actual score | Result and evidence |
-| --- | --- | --- | --- | --- |
-| | | | | |
+| Test case | Metric and scale | Expected score | Acceptance rule | Actual score | Result and evidence |
+| --- | --- | --- | --- | --- | --- |
+| | | | | | |
+
+## If a check fails
+
+1. Mark the case **Fail** and hold acceptance. Link the failing run and record the input version, implementation revision and observed score so another maintainer can reproduce it.
+2. Assign an owner and record the next action. After the fix, rerun on the same inputs with the original rule. Append the new revision, score and run link alongside the first result.
+3. If the requirement itself changed, record the reason and review the new rule before a separate run. Keep the original result visible.
 
 ## Implementation choice
 
