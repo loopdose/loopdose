@@ -12,7 +12,7 @@ For a **recurring support ticket routing audit**, [run the example without insta
 python3 -I -S examples/ticket-classification/compare.py
 ```
 
-Pass a reviewed JSON batch as the last argument to repeat the audit with new assignments. The [four-ticket sample](examples/ticket-classification/sample.json) includes a missing assignment, a billed retry and human review.
+[Add the two steps to an existing GitHub Actions job](examples/ticket-classification/README.md#run-it-in-your-existing-github-actions-audit) to give each audit run a shareable summary. For a local audit, pass a reviewed JSON batch as the last argument to repeat the comparison with new assignments. The [four-ticket sample](examples/ticket-classification/sample.json) includes a missing assignment, a billed retry and human review.
 
 To compare other AI workflows, use the [local evaluation recipe](skills/loopdose/SKILL.md) with your own acceptance rule or inspect the [public invoice OCR benchmark](docs/invoice-ocr-cost-per-correct-result.md).
 
