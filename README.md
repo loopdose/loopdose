@@ -1,10 +1,90 @@
 # Loopdose
 
-**Which router has the lowest cost per correctly routed support ticket?** Compare two sets of saved queue assignments against the same reviewed tickets. First keep the routers that meet your accuracy floor. Among those, choose the one with the lowest full batch spend divided by the number of tickets sent to the correct queue.
+**Should we switch models?** Compare saved outputs from two models or workflows on the same reviewed inputs. Set a minimum quality level first. Among the options that meet it, compare **total cost per correct result**, including failures, retries and human review.
+
+[Try the example](#when-a-lower-bill-costs-more) · [Check your own runs](#check-your-own-runs) · [Support tickets](#customer-support-ticket-classification) · [PDF invoice OCR](#pdf-invoice-ocr-benchmark--accuracy-and-cost-per-correct-invoice)
+
+## When a lower bill costs more
+
+A team requires 87.5% accuracy. A model that cuts the bill by 10% **raises the cost per correct invoice by 2.86%**. What price would change that decision?
+
+| Same 20,000 synthetic invoice records | Correct | Batch spend | Cost per correct invoice | Decision |
+| --- | ---: | ---: | ---: | --- |
+| Current model | 20,000 | €2,500 | €0.125 | Baseline |
+| Candidate | 17,500 | €2,250 | €0.128571 | Keep current |
+| Same candidate, lower quote | 17,500 | €1,750 | €0.100 | Switch at this price |
+
+The break-even quote is **€2,187.50** (17,500 × €0.125). Below that, the candidate costs less per correct invoice. Raise the minimum to 90% and the candidate fails at either price.
+
+This is a **simulation**. The example generates 20,000 distinct invoice numbers and totals, omits one candidate output in every eight and assigns fictional costs. Both quotes use the same records. The separate OCR benchmark below measures extraction on 20 PDF files.
+
+<details>
+<summary>Reproduce the table locally with Python 3.9+ on macOS or Linux</summary>
+
+Run from this repository's root. The command uses the included Python SDK, temporary files and no provider calls. It checks three disjoint batches to stay within the verifier's limit of 10,000 units per batch. It sums correct results before dividing total spend by that count.
+
+The first 8,000 records illustrate the same decision at a smaller volume. The current model gets 8,000 correct for €1,000. The candidate gets 7,000 correct for €900 or €700. Its break-even price for this batch is €875. Change `minimum` to `0.90` to test a stricter rule.
+
+```sh
+PYTHONPATH=python/src LOOPDOSE_USAGE_STATS=0 LOOPDOSE_SHARE_RECEIPTS=0 LOOPDOSE_SHARE_ROUTE=0 python3 - <<'PY'
+import json, os, subprocess, sys, tempfile
+from pathlib import Path
+
+minimum = 0.875
+rule = {"verifier": "field_match", "min_acceptance_rate": minimum,
+        "fields": [{"name": "invoice", "type": "text"}, {"name": "cents", "type": "number"}]}
+contract = {"task": "Check invoice number and total", "unit": "invoice", "acceptance": rule}
+
+def batch(start, size, cost, candidate=False):
+    items = []
+    for i in range(start, start + size):
+        ref = {"invoice": f"INV-{i:05d}", "cents": 1000 + 37 * i}
+        out = {} if candidate and i % 8 == 0 else ref.copy()
+        items.append({"id": str(i), "reference": ref, "output": out})
+    return {"contract": contract, "items": items, "currency": "EUR",
+            "evidence_mode": "synthetic_benchmark",
+            "costs": {"provider": cost, "compute": 0, "review": 0, "correction": 0,
+                      "other": 0, "setup": 0}}
+
+with tempfile.TemporaryDirectory() as folder:
+    os.environ["LOOPDOSE_CONFIG_DIR"] = folder
+    a, b = Path(folder) / "a.json", Path(folder) / "b.json"
+    for quote in (2250, 1750):
+        accepted = [0, 0]
+        for start, size in [(0, 8000), (8000, 6000), (14000, 6000)]:
+            a.write_text(json.dumps(batch(start, size, 2500 * size / 20000)))
+            b.write_text(json.dumps(batch(start, size, quote * size / 20000, True)))
+            raw = subprocess.check_output([sys.executable, "skills/loopdose/scripts/measure.py",
+                                           "--input", a, "--candidate", b])
+            pair = json.loads(raw)
+            for j, key in enumerate(("baseline", "candidate")):
+                accepted[j] += pair[key]["accepted"]
+            if start == 0:
+                print(*pair["summary"], sep="\n")
+        for name, cost, count in zip(("Current", "Candidate"), (2500, quote), accepted):
+            print(name, cost, "EUR,", count, "of 20000,", round(cost / count, 6),
+                  "EUR per correct invoice,", "eligible" if count / 20000 >= minimum else "below minimum")
+PY
+```
+
+</details>
+
+## Check your own runs
+
+Prepare [two private JSON files](skills/loopdose/references/input.md) with the same IDs, verified references, rule and currency. For saved trial verdicts, use `field_match` on a text field called `verdict`, with `pass` as the reference and the observed verdict as output. Keep files outside the checkout. From this repository's root with Python 3.9+ on macOS or Linux, replace both paths below. The command uses the bundled SDK without installation and disables reporting.
+
+```sh
+PYTHONPATH=python/src LOOPDOSE_CONFIG_DIR="$(mktemp -d)" LOOPDOSE_USAGE_STATS=0 LOOPDOSE_SHARE_RECEIPTS=0 LOOPDOSE_SHARE_ROUTE=0 \
+  python3 skills/loopdose/scripts/measure.py --input /private/base.json --candidate /private/candidate.json
+```
+
+Count all attempts in spend, including failures. Leave unknown costs unset. A missing cost leaves the full cost unknown, and zero correct results make cost per correct result undefined.
+
+Record what you chose and what change would reverse it. Keep the rule for the next run with `--share` and `--rule` as described below. If another team wants to check its own case, link to [this method](https://github.com/loopdose/loopdose) and identify the revision you used. With permission, [tell us if it helped or where you stopped](https://github.com/loopdose/loopdose/issues/new?template=reuse.md). Feedback is public. Omit figures, files, identifiers and private details.
 
 ## Customer support ticket classification
 
-In the [offline example](examples/ticket-classification/README.md), Router A routes 3 of 4 tickets correctly for $0.024 in total, or **$0.008 per correct ticket**. Router B gets 4 of 4 right for $0.040, or **$0.010 per correct ticket**. At a 75% accuracy floor A is cheaper per correct ticket. At 90% only B qualifies. These are fictional costs and reviewed labels.
+**Which router has the lowest cost per correctly routed support ticket?** In the [offline example](examples/ticket-classification/README.md), Router A routes 3 of 4 tickets correctly for $0.024 in total, or **$0.008 per correct ticket**. Router B gets 4 of 4 right for $0.040, or **$0.010 per correct ticket**. At a 75% accuracy floor A is cheaper per correct ticket. At 90% only B qualifies. These are fictional costs and reviewed labels.
 
 **Already generating predictions in a GitHub Actions job?** Use [one step in the same job](examples/ticket-classification/README.md#run-it-in-your-existing-github-actions-audit) from [`loopdose/ticket-routing-audit`](https://github.com/loopdose/ticket-routing-audit/tree/f45fedc794d9fe6fa3cdeea55787f287a2c8f8bb). It reads your JSON after generation and reports the lowest cost per correct ticket among qualifying routers.
 
@@ -14,7 +94,7 @@ In the [offline example](examples/ticket-classification/README.md), Router A rou
 
 [Try 75% vs 90% in Google Colab](https://colab.research.google.com/github/loopdose/loopdose/blob/main/examples/ticket-classification/audit.ipynb) with fictional data, or [copy the manual GitHub Actions workflow](examples/ticket-classification/README.md#reuse-the-audit-from-github-actions) to your own repository. The notebook previews the sample decision and prints a matching test batch.
 
-For a **recurring support ticket routing audit** on your own machine, [run the example without installing LoopDose](examples/ticket-classification/README.md#run-a-recurring-support-ticket-routing-audit-without-installing-loopdose). From the extracted source ZIP or a checkout with Python 3.9+, run:
+For a **recurring support ticket routing audit** on your own machine, [run the example without installing Loopdose](examples/ticket-classification/README.md#run-a-recurring-support-ticket-routing-audit-without-installing-loopdose). From the extracted source ZIP or a checkout with Python 3.9+, run:
 
 ```sh
 python3 -I -S examples/ticket-classification/compare.py
