@@ -1,0 +1,28 @@
+# Compare customer support ticket classification offline
+
+Which router should handle the next batch if you need at least 75% of tickets in the correct queue? This example uses four fictional reviewed labels and two sets of saved predictions. You can audit every row in [sample.json](sample.json) and run [compare.py](compare.py) from a checkout. Only Python's standard library and the SDK source in this repository are needed. The example makes no network requests.
+
+## Reproduce the decision
+
+Run from the root of the SDK repository:
+
+```sh
+PYTHONPATH=python/src python3 examples/ticket-classification/compare.py
+```
+
+A ticket passes when its predicted queue matches the reviewed queue under the SDK's text field rule. Each ticket appears once per router. A missing prediction fails. A retry increases spend without creating another ticket. Costs below are assumed batch costs in USD, including the failed attempt.
+
+| Router | Correct / tickets | Retries | Provider | Human review | Total | Cost per correct ticket |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 3 / 4 | 1 | $0.020 | $0.004 | $0.024 | $0.008 |
+| B | 4 / 4 | 0 | $0.032 | $0.008 | $0.040 | $0.010 |
+
+A pays for five calls at $0.004, including one retry, and finishes with a missing queue on T3. B pays for four at $0.008. Compute, correction, setup and other costs are assumed zero in this fixture. The script prints costs in millionths of a dollar. For a real comparison, enter each total across the entire batch. An unknown component is `null`; the full cost per correct ticket is then unknown. With zero correct tickets the ratio is undefined.
+
+**At a 75% minimum**, both routers qualify. A costs less per correct ticket. **At a 90% minimum**, only B qualifies. Four synthetic tickets demonstrate the calculation. Choosing a production router requires representative reviewed tickets and your actual spend.
+
+## Recheck or hand off the decision
+
+To test the threshold, copy `sample.json`, change `contract.acceptance.min_acceptance_rate` from `0.75` to `0.90`, and pass your copy as the last argument to the command. Inspect `meets_minimum` for each router. To test a different review price, keep the 75% threshold and set A's `review` to `16000` micros. Its total becomes $0.036 and its cost per correct ticket becomes $0.012, so B is cheaper.
+
+If a colleague needs to reproduce your decision, give them a permalink to the exact fixture revision (press **Y** on its GitHub file page), the threshold and the changed cost, if any. They can audit the arithmetic directly or run the same check. Keep support records on your own machine.

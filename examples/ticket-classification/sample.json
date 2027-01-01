@@ -1,0 +1,27 @@
+{
+  "contract": {
+    "task": "Assign each support ticket to its reviewed queue",
+    "unit": "ticket",
+    "acceptance": {
+      "verifier": "field_match",
+      "fields": [{"name": "queue", "type": "text"}],
+      "min_acceptance_rate": 0.75
+    }
+  },
+  "tickets": [
+    {"id": "T1", "reference": "billing", "router-a": "billing", "router-b": "billing"},
+    {"id": "T2", "reference": "technical", "router-a": "technical", "router-b": "technical"},
+    {"id": "T3", "reference": "access", "router-a": null, "router-b": "access"},
+    {"id": "T4", "reference": "technical", "router-a": "technical", "router-b": "technical"}
+  ],
+  "runs": {
+    "router-a": {
+      "retries": 1,
+      "batch_costs_usd_micros": {"provider": 20000, "review": 4000, "compute": 0, "correction": 0, "setup": 0, "other": 0}
+    },
+    "router-b": {
+      "retries": 0,
+      "batch_costs_usd_micros": {"provider": 32000, "review": 8000, "compute": 0, "correction": 0, "setup": 0, "other": 0}
+    }
+  }
+}

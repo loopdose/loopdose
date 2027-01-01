@@ -1,6 +1,6 @@
 # Loopdose
 
-Compare document extraction accuracy and cost per correct result on your own reviewed sample. The [local evaluation recipe](skills/loopdose/SKILL.md) checks two runs against the same ground truth and acceptance rule. The [public invoice OCR benchmark](docs/invoice-ocr-cost-per-correct-result.md) is a worked example you can inspect before installing anything.
+Compare the accuracy and cost per correct result of two AI workflows on the same reviewed sample. Start with [customer support ticket classification](examples/ticket-classification/README.md) or the [public invoice OCR benchmark](docs/invoice-ocr-cost-per-correct-result.md). The [local evaluation recipe](skills/loopdose/SKILL.md) applies the same approach to your own saved outputs.
 
 The SDK verifies existing outputs locally, compares your own runs and can trace provider calls you already make. External capability discovery and published benchmarks are optional sources of context. No account is needed for local measurement; the SDKs have no third-party dependencies.
 
@@ -16,6 +16,10 @@ Choose the path that helps your task:
 | Look up external evidence or alternatives | Optional read-only `choose_tool`; retain its scope and limits. |
 
 A known subtotal is always **partial, a lower bound**. Missing costs are listed by name; zero accepted results still show the known batch spend. Only complete cost components support a full cost per correct result. The recipe follows the operator's separate saved choices for usage statistics and receipts.
+
+## Customer support ticket classification
+
+Which router assigns support tickets to the correct queue at the lowest cost? The [offline example](examples/ticket-classification/README.md) compares two saved sets of predictions against four reviewed labels. It counts a missing assignment as a failure and includes a retry and human review in the spend. On these fictional inputs, raising the minimum accuracy from 75% to 90% changes the choice. The example includes the data, a Python command and both expected results.
 
 ## PDF invoice OCR benchmark — accuracy and cost per correct invoice
 
