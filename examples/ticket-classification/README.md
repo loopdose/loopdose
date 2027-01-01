@@ -30,7 +30,15 @@ A pays for five calls at $0.004, including one retry, and finishes with a missin
 
 ## Reuse the audit from GitHub Actions
 
-For a batch already committed in your repository, add this job under `jobs` in your workflow. It runs on your event or schedule. Try the four fictional tickets with `public-example` first.
+**Starting with an empty repository?** You can run the check in your own repository without write access to LoopDose.
+
+1. Review the [complete manual workflow](https://raw.githubusercontent.com/loopdose/loopdose/3cb33f103bcd017c82482d10eab5ea1566537b27/examples/ticket-classification/audit.yml) and save it as `.github/workflows/audit.yml` on your default branch. Check that your repository allows Actions and calls to this public workflow. The example requests read access to contents and runs only on demand.
+2. With write access to your repository, open **Actions → Audit ticket routing → Run workflow** on the default branch. Keep `public-example` for the first run. With GitHub CLI in your repository, the equivalent is `gh workflow run audit.yml -f batch=public-example`.
+3. Open the run summary. At 75%, both routers qualify. A wins at $0.008 per correct ticket. To repeat with a different threshold, copy [sample.json](sample.json) to `audits/example.json`, set `contract.acceptance.min_acceptance_rate` to `0.90`, commit the file and enter `audits/example.json` instead of `public-example`. Only B qualifies at $0.010. Use fictional data in public repositories.
+
+**Want to try the threshold before changing a repository?** [Open in Google Colab](https://colab.research.google.com/github/loopdose/loopdose/blob/main/examples/ticket-classification/audit.ipynb) or open the [versioned notebook](https://github.com/loopdose/loopdose/blob/3cb33f103bcd017c82482d10eab5ea1566537b27/examples/ticket-classification/audit.ipynb) in a Jupyter environment such as VS Code. Run both cells with 75 and then 90. The preview uses the four fixed results and prints the matching JSON for step 3. It does not launch a workflow or change the 75% shortcut.
+
+**Already have a workflow?** For a batch committed in your repository, add this job under `jobs`. It runs on your event or schedule.
 
 ```yaml
 routing_audit:
@@ -41,17 +49,17 @@ routing_audit:
     batch: public-example
 ```
 
-The job pins the [tested workflow revision](https://github.com/loopdose/loopdose/blob/e69056fb7076f9d3bd752b315859169bbd1e2d73/.github/workflows/ticket-routing-audit.yml). Replace `public-example` with a repository-relative path such as `audits/current.json` in the [sample format](sample.json). The workflow reads the calling repository at the event revision. It uses a pinned calculator and the runner's Python. It needs no LoopDose account, package installation or extra secrets. Maintainers with write access can also [run the sample manually](https://github.com/loopdose/loopdose/actions/workflows/ticket-routing-audit.yml).
+The job pins the [tested workflow revision](https://github.com/loopdose/loopdose/blob/e69056fb7076f9d3bd752b315859169bbd1e2d73/.github/workflows/ticket-routing-audit.yml). Replace `public-example` with a repository-relative path such as `audits/current.json` in the [sample format](sample.json). The workflow reads the calling repository at the event revision. It uses a pinned calculator and the runner's Python. It needs no LoopDose account, package installation or extra secrets.
 
-The [caller test batch](ci-batch.json) in the [verified GitHub run](https://github.com/loopdose/loopdose/actions/runs/53114575413/job/164475879364) uses a 90% floor and different costs from the demo. Only the second router qualifies, at $0.011 per correct ticket.
+**Cross-repository example.** [The receiving job](https://github.com/loopdose/benchmarks/actions/runs/53118566588/job/164488419765) in LoopDose's benchmarks repository verified a [different five-ticket batch](https://github.com/loopdose/benchmarks/blob/008cb1a9e3ef8bcbde4f4ffe174d185e404ac669/evaluation/ticket-routing/batch.json) at 90%. A was cheaper but missed the floor (4/5). B qualified (5/5, $0.012 per correct ticket). Both repositories belong to LoopDose.
 
 Read the decision in the run summary. Numbered rows follow the order of the input's `runs`. A downstream job can read the JSON array in `needs.routing_audit.outputs.results`. The ranking uses the exact total divided by the number correct. The displayed per-ticket prices are truncated to whole USD micros. A missing cost on a qualifying run leaves the choice open.
 
-The runner processes the batch in your GitHub job. The summary includes the batch SHA-256, accuracy floor, aggregate counts and costs. Keep the input with its owner. For a requested review, copy the `Workflow used` reference from the summary and include the decision rule. If the runner omits the revision, use the SHA from the calling job. Share a run link only with someone who already has access. They can repeat it with a batch of their own.
+The runner processes the batch in your GitHub job. The summary includes the batch SHA-256, accuracy floor, aggregate counts and costs. Keep the input with its owner. For a requested review, copy the `Workflow used` reference from the summary and include the decision rule. If the runner omits the revision, copy the SHA after `@` in the calling job's `uses:` line. Share a run link only with someone who already has access. They can repeat it with a batch of their own.
 
 **For a reviewer who wants to repeat the check**, share the versioned job reference and the accuracy floor. A different floor can change the decision. For example, after running the public fixture:
 
-> I checked the four fictional assignments at a 75% floor with [this workflow](https://github.com/loopdose/loopdose/blob/e69056fb7076f9d3bd752b315859169bbd1e2d73/.github/workflows/ticket-routing-audit.yml). Both routers qualified and A cost less per correct ticket. To reproduce it, set `uses: loopdose/loopdose/.github/workflows/ticket-routing-audit.yml@e69056fb7076f9d3bd752b315859169bbd1e2d73` on the job and `batch: public-example` under `with`. For a new decision use your own reviewed queues, threshold and full batch costs.
+> I checked the four fictional assignments at a 75% floor with [this workflow](https://github.com/loopdose/loopdose/blob/e69056fb7076f9d3bd752b315859169bbd1e2d73/.github/workflows/ticket-routing-audit.yml). Both routers qualified and A cost less per correct ticket. To reproduce it, [save the manual workflow](https://raw.githubusercontent.com/loopdose/loopdose/3cb33f103bcd017c82482d10eab5ea1566537b27/examples/ticket-classification/audit.yml) as `.github/workflows/audit.yml` and run it with `public-example`, or set `uses: loopdose/loopdose/.github/workflows/ticket-routing-audit.yml@e69056fb7076f9d3bd752b315859169bbd1e2d73` on the job and `batch: public-example` under `with`. For a new decision use your own reviewed queues, threshold and full batch costs.
 
 If you have permission to share public feedback, you can [describe how you found and reused the check](https://github.com/loopdose/loopdose/issues/new?template=reuse.md). If another team passed it to you through an existing public thread, a reply there keeps the handoff visible. Leave out ticket data, names, run logs, costs and identifiers.
 

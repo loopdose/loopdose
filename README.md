@@ -6,13 +6,15 @@
 
 In the [offline example](examples/ticket-classification/README.md), Router A routes 3 of 4 tickets correctly for $0.024 in total, or **$0.008 per correct ticket**. Router B gets 4 of 4 right for $0.040, or **$0.010 per correct ticket**. At a 75% accuracy floor A is cheaper per correct ticket. At 90% only B qualifies. These are fictional costs and reviewed labels.
 
+[Try 75% vs 90% in Google Colab](https://colab.research.google.com/github/loopdose/loopdose/blob/main/examples/ticket-classification/audit.ipynb) with fictional data, or [copy the manual GitHub Actions workflow](examples/ticket-classification/README.md#reuse-the-audit-from-github-actions) to your own repository. The notebook previews the sample decision and prints a matching test batch.
+
 For a **recurring support ticket routing audit**, [run the example without installing LoopDose](examples/ticket-classification/README.md#run-a-recurring-support-ticket-routing-audit-without-installing-loopdose). From the extracted source ZIP or a checkout with Python 3.9+, run:
 
 ```sh
 python3 -I -S examples/ticket-classification/compare.py
 ```
 
-[Reuse the GitHub Actions audit](examples/ticket-classification/README.md#reuse-the-audit-from-github-actions) for committed batches, or [add two steps to an existing job](examples/ticket-classification/README.md#run-it-in-your-existing-github-actions-audit) for files generated during that job. For a local audit, pass a reviewed JSON batch as the last argument to repeat the comparison with new assignments. The [four-ticket sample](examples/ticket-classification/sample.json) includes a missing assignment, a billed retry and human review.
+For files produced during CI, [add two steps to an existing job](examples/ticket-classification/README.md#run-it-in-your-existing-github-actions-audit). For a local audit, pass a reviewed JSON batch as the last argument to repeat the comparison with new assignments. The [four-ticket sample](examples/ticket-classification/sample.json) includes a missing assignment, a billed retry and human review.
 
 To compare other AI workflows, use the [local evaluation recipe](skills/loopdose/SKILL.md) with your own acceptance rule or inspect the [public invoice OCR benchmark](docs/invoice-ocr-cost-per-correct-result.md).
 
