@@ -1,6 +1,8 @@
 # Loopdose Python SDK
 
-Client for the Loopdose MCP endpoint plus a local verifier. Python 3.9+, no runtime dependencies. No payments, no retries, no provider execution. Do not send sensitive data to the remote calls.
+**Measure cost per correctly routed support ticket.** Use the [offline ticket comparison](https://github.com/loopdose/loopdose/blob/main/examples/ticket-classification/README.md) to score saved queue assignments against reviewed labels. It reports the fraction correct and total batch spend per correct ticket, including retries and human review. Run it from a checkout with Python 3.9+.
+
+The Python SDK includes a local verifier and a client for the Loopdose MCP endpoint. It requires Python 3.9+ and has no runtime dependencies. The MCP client does not make payments, retry automatically or execute providers. Keep sensitive data out of remote calls.
 
 ```python
 from loopdose import Client, verify_run, cost_per_accepted

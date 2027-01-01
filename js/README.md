@@ -1,5 +1,7 @@
 # Loopdose JavaScript SDK
 
+**Measure cost per correctly routed support ticket.** Use `verifyRun` to check saved queue assignments against reviewed labels, then pass the full batch spend and accepted count to `costPerAccepted`. The [worked comparison](https://github.com/loopdose/loopdose/blob/main/examples/ticket-classification/README.md) includes the four-ticket input, cost breakdown and accuracy thresholds. Its runnable example uses Python.
+
 Client for the Loopdose MCP endpoint plus a local verifier. Node 18+, no third-party runtime dependencies. No payments, no automatic retries, no provider execution. Do not send sensitive data to the remote calls.
 
 ```js

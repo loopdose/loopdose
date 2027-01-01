@@ -1,6 +1,18 @@
 # Loopdose
 
-Compare the accuracy and cost per correct result of two AI workflows on the same reviewed sample. Start with [customer support ticket classification](examples/ticket-classification/README.md) or the [public invoice OCR benchmark](docs/invoice-ocr-cost-per-correct-result.md). The [local evaluation recipe](skills/loopdose/SKILL.md) applies the same approach to your own saved outputs.
+**Which router has the lowest cost per correctly routed support ticket?** Compare two sets of saved queue assignments against the same reviewed tickets. First keep the routers that meet your accuracy floor. Among those, choose the one with the lowest full batch spend divided by the number of tickets sent to the correct queue.
+
+## Customer support ticket classification
+
+In the [offline example](examples/ticket-classification/README.md), Router A routes 3 of 4 tickets correctly for $0.024 in total, or **$0.008 per correct ticket**. Router B gets 4 of 4 right for $0.040, or **$0.010 per correct ticket**. At a 75% accuracy floor A is cheaper per correct ticket. At 90% only B qualifies. These are fictional costs and reviewed labels.
+
+The [four-row sample](examples/ticket-classification/sample.json) includes a missing assignment, a billed retry and human review. From a repository checkout, reproduce the result with Python 3.9+ and the SDK source:
+
+```sh
+PYTHONPATH=python/src python3 examples/ticket-classification/compare.py
+```
+
+To compare other AI workflows, use the [local evaluation recipe](skills/loopdose/SKILL.md) with your own acceptance rule or inspect the [public invoice OCR benchmark](docs/invoice-ocr-cost-per-correct-result.md).
 
 The SDK verifies existing outputs locally, compares your own runs and can trace provider calls you already make. External capability discovery and published benchmarks are optional sources of context. No account is needed for local measurement; the SDKs have no third-party dependencies.
 
@@ -16,10 +28,6 @@ Choose the path that helps your task:
 | Look up external evidence or alternatives | Optional read-only `choose_tool`; retain its scope and limits. |
 
 A known subtotal is always **partial, a lower bound**. Missing costs are listed by name; zero accepted results still show the known batch spend. Only complete cost components support a full cost per correct result. The recipe follows the operator's separate saved choices for usage statistics and receipts.
-
-## Customer support ticket classification
-
-Which router assigns support tickets to the correct queue at the lowest cost? The [offline example](examples/ticket-classification/README.md) compares two saved sets of predictions against four reviewed labels. It counts a missing assignment as a failure and includes a retry and human review in the spend. On these fictional inputs, raising the minimum accuracy from 75% to 90% changes the choice. The example includes the data, a Python command and both expected results.
 
 ## PDF invoice OCR benchmark — accuracy and cost per correct invoice
 
