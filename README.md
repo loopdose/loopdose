@@ -33,7 +33,7 @@ Provider fees were zero. Full cost is unknown. To compare your own runs, count a
 
 [Inspect the separate Tesseract 5.5.0 measurement file](https://github.com/loopdose/benchmarks/blob/main/evaluation/invoices-pdf-v1/comparison-tesseract-5.5.0.json). The per-invoice field matches give 20/20 on the total alone and 17/20 on invoice number, date and total together. To recheck a 90% requirement, count the invoices in `candidates[0].items` where every required flag in `fields` is true. At least 18 must pass. Machines and rasterizers differed across runs. These results cannot establish a software regression.
 
-[Recheck the decision with two public requests](docs/invoice-ocr-cost-per-correct-result.md) or [view the comparison in a browser](https://loopdose.com/v2/invoice-ocr-benchmark). No installation, account, provider call or upload required. In a requested review, include the exact measurement URL with the field rule and threshold so the next reviewer can verify the calculation.
+[Recheck the decision with two public requests](docs/invoice-ocr-cost-per-correct-result.md) or [view the comparison in a browser](https://loopdose.com/v2/invoice-ocr-benchmark). No installation, account, provider call or upload required. For a second review, the [copyable decision check](https://github.com/loopdose/benchmarks/blob/2137433cce5aff08c991ddc79e3cbf44e8980833/README.md#recheck-a-different-version-or-acceptance-rule) keeps the field rule, threshold and a permanent link to the measured data together. The next reviewer can change one requirement and verify the result independently.
 
 ### Optional: consult external evidence
 
