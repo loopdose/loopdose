@@ -8,6 +8,8 @@ In the [offline example](examples/ticket-classification/README.md), Router A rou
 
 **Already generating predictions in a GitHub Actions job?** Use [one step in the same job](examples/ticket-classification/README.md#run-it-in-your-existing-github-actions-audit) from [`loopdose/ticket-routing-audit`](https://github.com/loopdose/ticket-routing-audit/tree/f45fedc794d9fe6fa3cdeea55787f287a2c8f8bb). It reads your JSON after generation and reports the lowest cost per correct ticket among qualifying routers.
 
+**GitHub issue template for recurring CI checks.** [Share the template through your organization’s `.github` repository](examples/ticket-classification/README.md#share-a-github-issue-template-across-an-organization). Maintainers can use it to compare a maintained implementation before writing another scoring script.
+
 **Review each new batch in GitHub Actions.** [Set up a recurring audit on pull requests](examples/ticket-classification/README.md#review-each-new-batch-in-a-pull-request). Commit one workflow and a fictional batch. Change one saved prediction in the same PR to see the winning router change, with no scheduled polling or manual launch.
 
 [Try 75% vs 90% in Google Colab](https://colab.research.google.com/github/loopdose/loopdose/blob/main/examples/ticket-classification/audit.ipynb) with fictional data, or [copy the manual GitHub Actions workflow](examples/ticket-classification/README.md#reuse-the-audit-from-github-actions) to your own repository. The notebook previews the sample decision and prints a matching test batch.
