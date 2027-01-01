@@ -8,7 +8,7 @@ Start with the four fictional tickets in [sample.json](sample.json) or supply yo
 
 ## Run a recurring support ticket routing audit without installing LoopDose
 
-[Download the SDK source ZIP](https://github.com/loopdose/loopdose/archive/refs/heads/main.zip) and extract it, or use an existing checkout. From its root, run the public example, then repeat with your team's saved batch:
+[Download the SDK source ZIP](https://github.com/loopdose/loopdose/archive/c8206d3ced1cc53b6774f19eaf72a1b2433d92ab.zip) and extract it, or use an existing checkout. From its root, run the public example, then repeat with your team's saved batch:
 
 ```sh
 python3 -I -S examples/ticket-classification/compare.py
@@ -28,8 +28,41 @@ A pays for five calls at $0.004, including one retry, and finishes with a missin
 
 **At a 75% minimum**, both routers qualify. A costs less per correct ticket. **At a 90% minimum**, only B qualifies. Four synthetic tickets demonstrate the calculation. Choosing a production router requires representative reviewed tickets and your actual spend.
 
+## Run it in your existing GitHub Actions audit
+
+In a Linux job that already checks out your repository and has Python 3.9+, add these two steps after your own checkout. They use read access to repository contents. Put a reviewed batch at `audits/current.json`, or change that argument to the path your audit already uses. To try the four public tickets first, set `batch_file` to `loopdose-audit/examples/ticket-classification/sample.json`. Both checkouts run in your team's job.
+
+```yaml
+- name: Get the versioned audit calculator
+  uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  with:
+    repository: loopdose/loopdose
+    ref: c8206d3ced1cc53b6774f19eaf72a1b2433d92ab
+    path: loopdose-audit
+    persist-credentials: false
+
+- name: Compare this week's reviewed routes
+  shell: bash
+  run: |
+    batch_file=audits/current.json
+    python3 -I -S loopdose-audit/examples/ticket-classification/compare.py \
+      "$batch_file" > "$RUNNER_TEMP/routing-results.json"
+    {
+      echo '### Support ticket routing audit'
+      echo '~~~json'
+      cat "$RUNNER_TEMP/routing-results.json"
+      echo '~~~'
+      printf 'Reviewed batch SHA-256: `%s`\n\n' "$(sha256sum < "$batch_file" | cut -d' ' -f1)"
+      echo '[Calculator and example](https://github.com/loopdose/loopdose/tree/c8206d3ced1cc53b6774f19eaf72a1b2433d92ab/examples/ticket-classification)'
+    } >> "$GITHUB_STEP_SUMMARY"
+```
+
+Open the run's **Summary** to see aggregate results for each router. The summary gives the number correct, distinct tickets scored, retries, whether the floor was met, and costs in USD micros (1,000,000 = USD 1). Finalize the batch before the step starts. Its SHA-256 in the summary identifies the input even when a previous step generated it. Keep the corresponding file for replay. The runner reads the batch and the summary includes aggregate results, router aliases and a link to the pinned calculator. Use aliases and batches suitable for the job's audience. Use the local command above for batches that must stay on your machine.
+
+If another team wants to check the decision, pass them the run URL if they already have access, the input path and the accuracy floor. They can repeat the check on a batch they own using the same [versioned ZIP](https://github.com/loopdose/loopdose/archive/c8206d3ced1cc53b6774f19eaf72a1b2433d92ab.zip).
+
 ## Recheck or hand off the decision
 
 To test the threshold, copy `sample.json`, change `contract.acceptance.min_acceptance_rate` from `0.75` to `0.90`, and pass your copy as the last argument to the command. Inspect `meets_minimum` for each router. To test a different review price, keep the 75% threshold and set A's `review` to `16000` micros. Its total becomes $0.036 and its cost per correct ticket becomes $0.012, so B is cheaper.
 
-To share this four-ticket example, use the [versioned example with its input and comparison script](https://github.com/loopdose/loopdose/tree/2f92eef968c8fc8ff67d8dcd17e103b385a55581/examples/ticket-classification). Include your minimum accuracy and any cost you changed so the next team can reproduce the decision. For a different revision, open its GitHub file page and press **Y**, then copy the URL from the address bar. Keep support records on your own machine.
+For the isolated Python command above, share the [source ZIP for the tested revision](https://github.com/loopdose/loopdose/archive/c8206d3ced1cc53b6774f19eaf72a1b2433d92ab.zip) and the [matching comparison script and sample](https://github.com/loopdose/loopdose/tree/c8206d3ced1cc53b6774f19eaf72a1b2433d92ab/examples/ticket-classification). Include your minimum accuracy and any cost you changed so the next team can reproduce the decision. For a different revision, open its GitHub file page and press **Y**, then copy the URL from the address bar. Keep support records on your own machine.
