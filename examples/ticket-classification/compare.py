@@ -2,6 +2,11 @@
 import argparse
 import json
 from pathlib import Path
+import sys
+
+if __name__ == "__main__":
+    # Use the SDK from the same checkout as this example, including in an isolated Python.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python" / "src"))
 
 from loopdose import build_receipt, verify_run
 

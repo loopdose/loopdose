@@ -2,15 +2,20 @@
 
 Which ticket router should handle the next batch? Set the minimum fraction of tickets that must reach their reviewed queue. For each qualifying router, divide **all spend on the batch** by **the number of distinct tickets routed correctly**. Include paid retries and human review. A failed or missing assignment stays in the accuracy denominator.
 
-Compare the four fictional reviewed labels and two sets of saved predictions in [sample.json](sample.json), or run [compare.py](compare.py) from a checkout. Use Python 3.9+ and the SDK source in this repository. The example makes no network requests.
+Start with the four fictional tickets in [sample.json](sample.json) or supply your reviewed batch in the same format. The evaluator runs with Python 3.9+ directly from the repository. It makes no network requests.
 
-## Reproduce the decision
+<a id="reproduce-the-decision"></a>
 
-Run from the root of the SDK repository:
+## Run a recurring support ticket routing audit without installing LoopDose
+
+[Download the SDK source ZIP](https://github.com/loopdose/loopdose/archive/refs/heads/main.zip) and extract it, or use an existing checkout. From its root, run the public example, then repeat with your team's saved batch:
 
 ```sh
-PYTHONPATH=python/src python3 examples/ticket-classification/compare.py
+python3 -I -S examples/ticket-classification/compare.py
+python3 -I -S examples/ticket-classification/compare.py "path/to/this-week.json"
 ```
+
+On Windows, use `py -3` in place of `python3`. Isolated mode uses the evaluator and SDK in this copy. No package install, API key or LoopDose account is required. In an existing audit job, keep the same checkout and command and supply the new reviewed batch each time. The JSON output contains aggregate results for each router. To reproduce a historical decision, keep the SDK commit, the input revision and the accuracy floor alongside that output. Keep individual tickets with the team that owns them.
 
 A ticket passes when its predicted queue matches the reviewed queue under the SDK's text field rule. Each ticket appears once per router. A missing prediction fails. A retry increases spend without creating another ticket. Costs below are assumed batch costs in USD, including the failed attempt.
 
