@@ -30,6 +30,10 @@ A pays for five calls at $0.004, including one retry, and finishes with a missin
 
 **At a 75% minimum**, both routers qualify. A costs less per correct ticket. **At a 90% minimum**, only B qualifies. Four synthetic tickets demonstrate the calculation. Choosing a production router requires representative reviewed tickets and your actual spend.
 
+## Plan a recurring CI check
+
+To compare implementation options before writing a scorer, copy the [optional GitHub issue template](recurring-ci-check.md) into `.github/ISSUE_TEMPLATE/recurring-ci-check.md` on your repository's default branch. Choose **Recurring CI check** when opening the issue and describe the decision, inputs and expected output. The template asks the assignee to evaluate one maintained alternative. The team can choose a local implementation when it fits better.
+
 ## Review each new batch in a pull request
 
 For a weekly or monthly audit, [copy this pull request workflow](review-routing.yml) to `.github/workflows/review-routing.yml` in your repository. It uses the same [pinned evaluator](#reuse-the-audit-from-github-actions) as the manual check. Your repository must allow GitHub Actions and this public reusable workflow. Review the files before enabling it. No schedule, installation or extra secrets are needed.
