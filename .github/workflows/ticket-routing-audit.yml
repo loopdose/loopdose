@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: loopdose/loopdose
-          ref: c8206d3ced1cc53b6774f19eaf72a1b2433d92ab
+          ref: 9a48a5d75056be65cc76732048d3701fe9675c83
           path: calculator
           persist-credentials: false
 
@@ -49,11 +49,15 @@ jobs:
         shell: bash
         env:
           AUDIT_BATCH: ${{ inputs.batch }}
+          AUDIT_WORKFLOW_SHA: ${{ job.workflow_sha }}
+          AUDIT_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          AUDIT_WORKFLOW_PATH: ${{ job.workflow_file_path }}
         run: |
           python3 -I -S - <<'PY'
           import hashlib
           import json
           import os
+          import re
           import runpy
           import sys
           from fractions import Fraction
@@ -75,20 +79,18 @@ jobs:
                   raise SystemExit("Choose a JSON file inside the calling repository.")
 
           sys.path.insert(0, str(sdk / "python/src"))
-          compare = runpy.run_path(str(example / "compare.py"))["compare"]
+          calculator = runpy.run_path(str(example / "compare.py"))
+          compare = calculator["compare"]
+          invalid_ticket_id = calculator["InvalidTicketID"]
           try:
               payload = batch_path.read_bytes()
               sample = json.loads(payload.decode("utf-8"))
-              ticket_ids = set()
-              for ticket in sample["tickets"]:
-                  key = ticket.get("id")
-                  if not isinstance(key, str) or not key.strip() or key.strip() in ticket_ids:
-                      raise SystemExit("Supply one distinct nonempty string ID per ticket.")
-                  ticket_ids.add(key.strip())
               rows = list(compare(sample).values())
               floor = float(sample["contract"]["acceptance"]["min_acceptance_rate"])
               if not rows or not 0 < floor <= 1:
                   raise ValueError("Invalid batch")
+          except invalid_ticket_id as error:
+              raise SystemExit(str(error)) from None
           except (OSError, UnicodeError, KeyError, TypeError, ValueError, AttributeError):
               raise SystemExit("Cannot score this batch. Check it against the versioned sample schema.") from None
 
@@ -123,7 +125,17 @@ jobs:
                   print(f"| {index} | {row['accepted']}/{row['attempted']} | {row['retries']} | {full} | {rate} | {qualified} |", file=out)
               print("\n" + decision(), file=out)
               print("\nThe ranking uses exact totals per correct ticket. The table shows whole USD micros.", file=out)
-              print("\n[Versioned calculator and sample](https://github.com/loopdose/loopdose/tree/c8206d3ced1cc53b6774f19eaf72a1b2433d92ab/examples/ticket-classification)", file=out)
+              print("\n[Versioned calculator and sample](https://github.com/loopdose/loopdose/tree/9a48a5d75056be65cc76732048d3701fe9675c83/examples/ticket-classification)", file=out)
+              print("\n[Reuse the audit with your own reviewed batch](https://github.com/loopdose/loopdose/blob/main/examples/ticket-classification/README.md#reuse-the-audit-from-github-actions)", file=out)
+              revision = os.environ.get("AUDIT_WORKFLOW_SHA", "")
+              if (os.environ.get("AUDIT_WORKFLOW_REPOSITORY", "").lower() == "loopdose/loopdose"
+                      and os.environ.get("AUDIT_WORKFLOW_PATH") == ".github/workflows/ticket-routing-audit.yml"
+                      and re.fullmatch(r"[a-f0-9]{40}", revision)):
+                  workflow = f"loopdose/loopdose/.github/workflows/ticket-routing-audit.yml@{revision}"
+                  print(f"\nWorkflow used: `{workflow}`", file=out)
+                  print(f"Workflow used: {workflow}")
+              print("\nTo repeat the check, keep the workflow revision and the accuracy floor. "
+                    "Try `public-example` first. Keep tickets and private run details with their owner.", file=out)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               print("results=" + json.dumps(rows, separators=(",", ":"), allow_nan=False), file=out)
           PY
