@@ -6,6 +6,8 @@
 
 In the [offline example](examples/ticket-classification/README.md), Router A routes 3 of 4 tickets correctly for $0.024 in total, or **$0.008 per correct ticket**. Router B gets 4 of 4 right for $0.040, or **$0.010 per correct ticket**. At a 75% accuracy floor A is cheaper per correct ticket. At 90% only B qualifies. These are fictional costs and reviewed labels.
 
+**Already generating predictions in a GitHub Actions job?** Use [one step in the same job](examples/ticket-classification/README.md#run-it-in-your-existing-github-actions-audit) from [`loopdose/ticket-routing-audit`](https://github.com/loopdose/ticket-routing-audit/tree/f45fedc794d9fe6fa3cdeea55787f287a2c8f8bb). It reads your JSON after generation and reports the lowest cost per correct ticket among qualifying routers.
+
 **Review each new batch in GitHub Actions.** [Set up a recurring audit on pull requests](examples/ticket-classification/README.md#review-each-new-batch-in-a-pull-request). Commit one workflow and a fictional batch. Change one saved prediction in the same PR to see the winning router change, with no scheduled polling or manual launch.
 
 [Try 75% vs 90% in Google Colab](https://colab.research.google.com/github/loopdose/loopdose/blob/main/examples/ticket-classification/audit.ipynb) with fictional data, or [copy the manual GitHub Actions workflow](examples/ticket-classification/README.md#reuse-the-audit-from-github-actions) to your own repository. The notebook previews the sample decision and prints a matching test batch.
