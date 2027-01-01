@@ -4,6 +4,8 @@ Which ticket router should handle the next batch? Set the minimum fraction of ti
 
 Start with the four fictional tickets in [sample.json](sample.json) or supply your reviewed batch in the same format. The evaluator runs with Python 3.9+ directly from the repository. It makes no network requests.
 
+**Already generating predictions in a GitHub Actions job?** Use [one step in the same job](#run-it-in-your-existing-github-actions-audit) from [`loopdose/ticket-routing-audit`](https://github.com/loopdose/ticket-routing-audit/tree/f45fedc794d9fe6fa3cdeea55787f287a2c8f8bb). It reads your JSON after generation and reports the lowest cost per correct ticket among qualifying routers.
+
 <a id="reproduce-the-decision"></a>
 
 ## Run a recurring support ticket routing audit without installing LoopDose
@@ -15,7 +17,7 @@ python3 -I -S examples/ticket-classification/compare.py
 python3 -I -S examples/ticket-classification/compare.py "path/to/this-week.json"
 ```
 
-If you saved an older ZIP or two-step job, update to the revision linked here for duplicate-ID checks. On Windows, use `py -3` in place of `python3`. Isolated mode uses the evaluator and SDK in this copy. No package install, API key or LoopDose account is required. In an existing audit job, keep the same checkout and command and supply the new reviewed batch each time. The JSON output contains aggregate results for each router. To reproduce a historical decision, keep the SDK commit, the input revision and the accuracy floor alongside that output. Keep individual tickets with the team that owns them.
+If you saved an older ZIP, use the revision linked here for duplicate-ID checks. On Windows, use `py -3` in place of `python3`. Isolated mode uses the evaluator and SDK in this copy. No package install, API key or LoopDose account is required. For repeated local audits, keep the same checkout and command and supply the new reviewed batch each time. The JSON output contains aggregate results for each router. To reproduce a historical decision, keep the SDK commit, the input revision and the accuracy floor alongside that output. Keep individual tickets with the team that owns them.
 
 A ticket passes when its predicted queue matches the reviewed queue under the SDK's text field rule. Give each distinct ticket one row with a unique, nonempty string `id`. The linked ZIP and the reusable workflow reject missing, blank, non-string or duplicate IDs before scoring. They ignore surrounding whitespace when checking uniqueness. Consolidate retries into one final assignment per ticket and include all attempts in batch costs. Include one prediction per router on that row. A missing prediction fails. Costs below are assumed batch costs in USD, including the failed attempt.
 
@@ -83,38 +85,19 @@ If you have permission to share public feedback, you can [describe how you found
 
 ## Run it in your existing GitHub Actions audit
 
-For a batch generated earlier in the same job, use the steps below so they can read its working directory.
-
-In a Linux job that already checks out your repository and has Python 3.9+, add these two steps after your own checkout. They use read access to repository contents. Put a reviewed batch at `audits/current.json`, or change that argument to the path your audit already uses. To try the four public tickets first, set `batch_file` to `loopdose-audit/examples/ticket-classification/sample.json`. Both checkouts run in your team's job.
+If this job generates the predictions, add the [ticket routing action](https://github.com/loopdose/ticket-routing-audit/tree/f45fedc794d9fe6fa3cdeea55787f287a2c8f8bb) **after** it writes `audits/current.json`. Use a Linux runner with Bash and Python 3.9+. GitHub fetches the action. Scoring uses bundled code and needs no pip install or LoopDose account.
 
 ```yaml
-- name: Get the versioned audit calculator
-  uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+- name: Compare reviewed support ticket routes
+  id: routing
+  uses: loopdose/ticket-routing-audit@f45fedc794d9fe6fa3cdeea55787f287a2c8f8bb
   with:
-    repository: loopdose/loopdose
-    ref: cdcb16d6d4afe1f81fc7dd533be8fba7d411629e
-    path: loopdose-audit
-    persist-credentials: false
-
-- name: Compare this week's reviewed routes
-  shell: bash
-  run: |
-    batch_file=audits/current.json
-    python3 -I -S loopdose-audit/examples/ticket-classification/compare.py \
-      "$batch_file" > "$RUNNER_TEMP/routing-results.json"
-    {
-      echo '### Support ticket routing audit'
-      echo '~~~json'
-      cat "$RUNNER_TEMP/routing-results.json"
-      echo '~~~'
-      printf 'Reviewed batch SHA-256: `%s`\n\n' "$(sha256sum < "$batch_file" | cut -d' ' -f1)"
-      echo '[Calculator and example](https://github.com/loopdose/loopdose/tree/cdcb16d6d4afe1f81fc7dd533be8fba7d411629e/examples/ticket-classification)'
-    } >> "$GITHUB_STEP_SUMMARY"
+    batch: audits/current.json
 ```
 
-Open the run's **Summary** to see aggregate results for each router. The summary gives the number correct, distinct tickets scored, retries, whether the floor was met, and costs in USD micros (1,000,000 = USD 1). Finalize the batch before the step starts. Its SHA-256 in the summary identifies the input even when a previous step generated it. Keep the corresponding file for replay. The runner reads the batch and the summary includes aggregate results, router aliases and a link to the pinned calculator. Use aliases and batches suitable for the job's audience. Use the local command above for batches that must stay on your machine.
+For a first check, use `batch: public-example` with no checkout. Run 1 wins at 75%. To test your own path, save the [four-ticket sample](https://github.com/loopdose/ticket-routing-audit/blob/f45fedc794d9fe6fa3cdeea55787f287a2c8f8bb/examples/ticket-classification/sample.json) to that path with `contract.acceptance.min_acceptance_rate` set to `0.90`. Only run 2 qualifies. For a committed file, check out your own repository first.
 
-If another team wants to check the decision, pass them the run URL if they already have access, the input path and the accuracy floor. They can repeat the check on a batch they own using the same [versioned ZIP](https://github.com/loopdose/loopdose/archive/cdcb16d6d4afe1f81fc7dd533be8fba7d411629e.zip).
+A green step means scoring finished. Inspect `steps.routing.outputs.decision` before using `winner` (one-based run number). Check `results` for aggregate metrics in input order. The job summary includes totals, the accuracy floor and a digest of the input. Keep the file with its owner. To repeat a decision, share the action SHA, the floor and a run link only with people who already have access. Other teams can test the sample first, then use their own reviewed batch.
 
 ## Recheck or hand off the decision
 
