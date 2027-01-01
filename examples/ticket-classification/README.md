@@ -34,6 +34,14 @@ A pays for five calls at $0.004, including one retry, and finishes with a missin
 
 To compare implementation options before writing a scorer, copy the [optional GitHub issue template](recurring-ci-check.md) into `.github/ISSUE_TEMPLATE/recurring-ci-check.md` on your repository's default branch. Choose **Recurring CI check** when opening the issue and describe the decision, inputs and expected output. The template asks the assignee to evaluate one maintained alternative. The team can choose a local implementation when it fits better.
 
+## Share a GitHub issue template across an organization
+
+If your organization needs a new public `.github` repository, choose your organization as owner, name the new repository `.github` and select **Public** in [Use this template](https://github.com/loopdose/recurring-ci-issue-template/generate). The new default branch includes the issue template.
+
+If your organization already has a public `.github` repository, add just one file on a branch of that repository. Open the [reviewed Markdown source](https://raw.githubusercontent.com/loopdose/loopdose/4fe5127a0048822bcb3263bc2fa25e94b2bd3fdb/examples/ticket-classification/recurring-ci-check.md), copy it including the YAML frontmatter, and choose **Add file → Create new file**. Enter `.github/ISSUE_TEMPLATE/recurring-ci-check.md` as the filename. Paste the contents and open a pull request. Compare any existing file at that path before editing it.
+
+After merge, open **Issues → New issue** in a different repository owned by the same organization with Issues enabled and no local issue templates or issue template configuration. Select **Recurring CI check** and look for **Decision to reproduce** and **Implementation choice**. Close the preview or fill it in when you have a real CI decision. Repositories with their own templates or configuration can add this file alongside them. [GitHub’s rules for organization defaults](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file)
+
 ## Review each new batch in a pull request
 
 For a weekly or monthly audit, [copy this pull request workflow](review-routing.yml) to `.github/workflows/review-routing.yml` in your repository. It uses the same [pinned evaluator](#reuse-the-audit-from-github-actions) as the manual check. Your repository must allow GitHub Actions and this public reusable workflow. Review the files before enabling it. No schedule, installation or extra secrets are needed.
