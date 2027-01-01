@@ -1,0 +1,40 @@
+name: Verify the reusable support ticket audit
+
+'on':
+  pull_request:
+    paths:
+      - .github/workflows/ticket-routing-audit.yml
+      - .github/workflows/test-ticket-routing-audit.yml
+      - examples/ticket-classification/ci-batch.json
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/ticket-routing-audit.yml
+    with:
+      batch: examples/ticket-classification/ci-batch.json
+
+  verify:
+    needs: compare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check both results returned to the calling workflow
+        env:
+          AUDIT_RESULTS: ${{ needs.compare.outputs.results }}
+        run: |
+          python3 -I -S - <<'PY'
+          import json
+          import os
+
+          first, second = json.loads(os.environ["AUDIT_RESULTS"])
+          assert (first["accepted"], first["attempted"], first["retries"]) == (3, 4, 1)
+          assert (second["accepted"], second["attempted"], second["retries"]) == (4, 4, 0)
+          assert not first["meets_minimum"] and second["meets_minimum"]
+          assert first["cost_per_accepted_micros"] == 9000
+          assert second["cost_per_accepted_micros"] == 11000
+          print("Caller received both expected results for the four fictional tickets.")
+          PY

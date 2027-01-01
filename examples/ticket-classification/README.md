@@ -17,7 +17,7 @@ python3 -I -S examples/ticket-classification/compare.py "path/to/this-week.json"
 
 On Windows, use `py -3` in place of `python3`. Isolated mode uses the evaluator and SDK in this copy. No package install, API key or LoopDose account is required. In an existing audit job, keep the same checkout and command and supply the new reviewed batch each time. The JSON output contains aggregate results for each router. To reproduce a historical decision, keep the SDK commit, the input revision and the accuracy floor alongside that output. Keep individual tickets with the team that owns them.
 
-A ticket passes when its predicted queue matches the reviewed queue under the SDK's text field rule. Each ticket appears once per router. A missing prediction fails. A retry increases spend without creating another ticket. Costs below are assumed batch costs in USD, including the failed attempt.
+A ticket passes when its predicted queue matches the reviewed queue under the SDK's text field rule. Give each distinct ticket one row with a unique, nonempty string `id`. Include one prediction per router on that row. A missing prediction fails. A retry increases spend without creating another ticket. Costs below are assumed batch costs in USD, including the failed attempt.
 
 | Router | Correct / tickets | Retries | Provider | Human review | Total | Cost per correct ticket |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -28,7 +28,30 @@ A pays for five calls at $0.004, including one retry, and finishes with a missin
 
 **At a 75% minimum**, both routers qualify. A costs less per correct ticket. **At a 90% minimum**, only B qualifies. Four synthetic tickets demonstrate the calculation. Choosing a production router requires representative reviewed tickets and your actual spend.
 
+## Reuse the audit from GitHub Actions
+
+For a batch already committed in your repository, add this job under `jobs` in your workflow. It runs on your event or schedule. Try the four fictional tickets with `public-example` first.
+
+```yaml
+routing_audit:
+  permissions:
+    contents: read
+  uses: loopdose/loopdose/.github/workflows/ticket-routing-audit.yml@main
+  with:
+    batch: public-example
+```
+
+For a repeatable comparison, replace `@main` with the full commit SHA of the [workflow](../../.github/workflows/ticket-routing-audit.yml) you reviewed. Replace `public-example` with a repository-relative path such as `audits/current.json` in the [sample format](sample.json). The workflow reads the calling repository at the event revision. It uses a pinned calculator and the runner's Python. It needs no LoopDose account, package installation or extra secrets. Repository owners can also run the sample manually from the Actions tab.
+
+The [caller test batch](ci-batch.json) uses a 90% floor and different costs from the demo. Only the second router qualifies, at $0.011 per correct ticket.
+
+Read the decision in the run summary. Numbered rows follow the order of the input's `runs`. A downstream job can read the JSON array in `needs.routing_audit.outputs.results`. The ranking uses the exact total divided by the number correct. The displayed per-ticket prices are truncated to whole USD micros. A missing cost on a qualifying run leaves the choice open.
+
+The runner processes the batch in your GitHub job. The summary includes the batch SHA-256, accuracy floor, aggregate counts and costs. Keep the input with its owner. Give another reviewer the workflow revision, a link to the run if they have access, and the decision rule. They can repeat it with a batch of their own.
+
 ## Run it in your existing GitHub Actions audit
+
+For a batch generated earlier in the same job, use the steps below so they can read its working directory.
 
 In a Linux job that already checks out your repository and has Python 3.9+, add these two steps after your own checkout. They use read access to repository contents. Put a reviewed batch at `audits/current.json`, or change that argument to the path your audit already uses. To try the four public tickets first, set `batch_file` to `loopdose-audit/examples/ticket-classification/sample.json`. Both checkouts run in your team's job.
 
