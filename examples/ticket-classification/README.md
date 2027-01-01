@@ -17,7 +17,7 @@ python3 -I -S examples/ticket-classification/compare.py "path/to/this-week.json"
 
 On Windows, use `py -3` in place of `python3`. Isolated mode uses the evaluator and SDK in this copy. No package install, API key or LoopDose account is required. In an existing audit job, keep the same checkout and command and supply the new reviewed batch each time. The JSON output contains aggregate results for each router. To reproduce a historical decision, keep the SDK commit, the input revision and the accuracy floor alongside that output. Keep individual tickets with the team that owns them.
 
-A ticket passes when its predicted queue matches the reviewed queue under the SDK's text field rule. Give each distinct ticket one row with a unique, nonempty string `id`. Include one prediction per router on that row. A missing prediction fails. A retry increases spend without creating another ticket. Costs below are assumed batch costs in USD, including the failed attempt.
+A ticket passes when its predicted queue matches the reviewed queue under the SDK's text field rule. Give each distinct ticket one row with a unique, nonempty string `id`. The current script and the reusable workflow reject missing, blank, non-string or duplicate IDs before scoring. They ignore surrounding whitespace when checking uniqueness. Consolidate retries into one final assignment per ticket and include all attempts in batch costs. Include one prediction per router on that row. A missing prediction fails. Costs below are assumed batch costs in USD, including the failed attempt.
 
 | Router | Correct / tickets | Retries | Provider | Human review | Total | Cost per correct ticket |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

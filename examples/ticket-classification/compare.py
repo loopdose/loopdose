@@ -11,7 +11,18 @@ if __name__ == "__main__":
 from loopdose import build_receipt, verify_run
 
 
+class InvalidTicketID(ValueError):
+    """The batch cannot be scored as one row per distinct ticket."""
+
+
 def compare(sample):
+    ticket_ids = set()
+    for ticket in sample["tickets"]:
+        key = ticket.get("id") if isinstance(ticket, dict) else None
+        if not isinstance(key, str) or not key.strip() or key.strip() in ticket_ids:
+            raise InvalidTicketID("Supply one distinct nonempty string ID per ticket.")
+        ticket_ids.add(key.strip())
+
     contract = sample["contract"]
     results = {}
     for name, run in sample["runs"].items():
@@ -38,4 +49,8 @@ if __name__ == "__main__":
     parser.add_argument("sample", nargs="?", type=Path,
                         default=Path(__file__).with_name("sample.json"))
     args = parser.parse_args()
-    print(json.dumps(compare(json.loads(args.sample.read_text(encoding="utf-8"))), indent=2))
+    try:
+        results = compare(json.loads(args.sample.read_text(encoding="utf-8")))
+    except InvalidTicketID as error:
+        parser.error(str(error))
+    print(json.dumps(results, indent=2))
