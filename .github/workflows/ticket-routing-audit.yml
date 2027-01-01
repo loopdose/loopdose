@@ -1,0 +1,129 @@
+name: Support ticket routing audit
+
+'on':
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: Reviewed JSON path, or public-example for the four fictional tickets
+        type: string
+        required: true
+        default: public-example
+  workflow_call:
+    inputs:
+      batch:
+        description: Reviewed JSON path in the calling repository, or public-example
+        type: string
+        required: true
+    outputs:
+      results:
+        description: Aggregate SDK results in the order of the batch's runs
+        value: ${{ jobs.audit.outputs.results }}
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      results: ${{ steps.score.outputs.results }}
+    steps:
+      - name: Get the versioned calculator and public example
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: loopdose/loopdose
+          ref: c8206d3ced1cc53b6774f19eaf72a1b2433d92ab
+          path: calculator
+          persist-credentials: false
+
+      - name: Get the caller's reviewed batch
+        if: inputs.batch != '' && inputs.batch != 'public-example'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: caller
+          persist-credentials: false
+
+      - name: Compare saved routes without installing packages
+        id: score
+        shell: bash
+        env:
+          AUDIT_BATCH: ${{ inputs.batch }}
+        run: |
+          python3 -I -S - <<'PY'
+          import hashlib
+          import json
+          import os
+          import runpy
+          import sys
+          from fractions import Fraction
+          from pathlib import Path
+
+          workspace = Path(os.environ["GITHUB_WORKSPACE"])
+          sdk = workspace / "calculator"
+          example = sdk / "examples/ticket-classification"
+          batch_path = example / "sample.json"
+          supplied = os.environ.get("AUDIT_BATCH", "")
+          if not supplied:
+              raise SystemExit("Supply a reviewed batch path or request public-example.")
+          demo = supplied == "public-example"
+          if not demo:
+              caller = (workspace / "caller").resolve()
+              requested = Path(supplied)
+              batch_path = (caller / requested).resolve()
+              if requested.is_absolute() or caller not in batch_path.parents or batch_path.suffix.lower() != ".json":
+                  raise SystemExit("Choose a JSON file inside the calling repository.")
+
+          sys.path.insert(0, str(sdk / "python/src"))
+          compare = runpy.run_path(str(example / "compare.py"))["compare"]
+          try:
+              payload = batch_path.read_bytes()
+              sample = json.loads(payload.decode("utf-8"))
+              ticket_ids = set()
+              for ticket in sample["tickets"]:
+                  key = ticket.get("id")
+                  if not isinstance(key, str) or not key.strip() or key.strip() in ticket_ids:
+                      raise SystemExit("Supply one distinct nonempty string ID per ticket.")
+                  ticket_ids.add(key.strip())
+              rows = list(compare(sample).values())
+              floor = float(sample["contract"]["acceptance"]["min_acceptance_rate"])
+              if not rows or not 0 < floor <= 1:
+                  raise ValueError("Invalid batch")
+          except (OSError, UnicodeError, KeyError, TypeError, ValueError, AttributeError):
+              raise SystemExit("Cannot score this batch. Check it against the versioned sample schema.") from None
+
+          def decision():
+              eligible = [(i, row) for i, row in enumerate(rows, 1) if row["meets_minimum"]]
+              if not eligible:
+                  return "No run meets the accuracy floor."
+              if any(row["full_cost_micros"] is None for _, row in eligible):
+                  return "A qualifying run has incomplete costs. The price comparison is open."
+              prices = {i: Fraction(row["full_cost_micros"], row["accepted"]) for i, row in eligible}
+              best = min(prices.values())
+              winners = [str(i) for i, cost in prices.items() if cost == best]
+              if len(winners) > 1:
+                  return "Tie between qualifying runs " + ", ".join(winners) + "."
+              return f"Run {winners[0]} has the lowest cost per correct ticket among qualifying runs."
+
+          def usd(micros):
+              return "unknown" if micros is None else f"${micros / 1_000_000:.6f}"
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              print("## Support ticket routing audit", file=out)
+              source = "public four-ticket demonstration" if demo else "calling repository batch"
+              print(f"\nInput: {source}.", file=out)
+              print(f"\nBatch SHA-256: `{hashlib.sha256(payload).hexdigest()}`", file=out)
+              print(f"\nMinimum correct fraction: {floor}. Row numbers follow the input's runs in order.\n", file=out)
+              print("| Run | Correct / tickets | Retries | Full spend (USD) | USD per correct | Meets accuracy floor |", file=out)
+              print("| --- | --- | --- | --- | --- | --- |", file=out)
+              for index, row in enumerate(rows, 1):
+                  rate = usd(row["cost_per_accepted_micros"]) if row["accepted"] else "undefined"
+                  full = usd(row["full_cost_micros"])
+                  qualified = "yes" if row["meets_minimum"] else "no"
+                  print(f"| {index} | {row['accepted']}/{row['attempted']} | {row['retries']} | {full} | {rate} | {qualified} |", file=out)
+              print("\n" + decision(), file=out)
+              print("\nThe ranking uses exact totals per correct ticket. The table shows whole USD micros.", file=out)
+              print("\n[Versioned calculator and sample](https://github.com/loopdose/loopdose/tree/c8206d3ced1cc53b6774f19eaf72a1b2433d92ab/examples/ticket-classification)", file=out)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              print("results=" + json.dumps(rows, separators=(",", ":"), allow_nan=False), file=out)
+          PY
