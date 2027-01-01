@@ -6,9 +6,11 @@
 
 In the [offline example](examples/ticket-classification/README.md), Router A routes 3 of 4 tickets correctly for $0.024 in total, or **$0.008 per correct ticket**. Router B gets 4 of 4 right for $0.040, or **$0.010 per correct ticket**. At a 75% accuracy floor A is cheaper per correct ticket. At 90% only B qualifies. These are fictional costs and reviewed labels.
 
+**Review each new batch in GitHub Actions.** [Set up a recurring audit on pull requests](examples/ticket-classification/README.md#review-each-new-batch-in-a-pull-request). Commit one workflow and a fictional batch. Change one saved prediction in the same PR to see the winning router change, with no scheduled polling or manual launch.
+
 [Try 75% vs 90% in Google Colab](https://colab.research.google.com/github/loopdose/loopdose/blob/main/examples/ticket-classification/audit.ipynb) with fictional data, or [copy the manual GitHub Actions workflow](examples/ticket-classification/README.md#reuse-the-audit-from-github-actions) to your own repository. The notebook previews the sample decision and prints a matching test batch.
 
-For a **recurring support ticket routing audit**, [run the example without installing LoopDose](examples/ticket-classification/README.md#run-a-recurring-support-ticket-routing-audit-without-installing-loopdose). From the extracted source ZIP or a checkout with Python 3.9+, run:
+For a **recurring support ticket routing audit** on your own machine, [run the example without installing LoopDose](examples/ticket-classification/README.md#run-a-recurring-support-ticket-routing-audit-without-installing-loopdose). From the extracted source ZIP or a checkout with Python 3.9+, run:
 
 ```sh
 python3 -I -S examples/ticket-classification/compare.py

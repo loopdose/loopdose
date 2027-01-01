@@ -28,9 +28,25 @@ A pays for five calls at $0.004, including one retry, and finishes with a missin
 
 **At a 75% minimum**, both routers qualify. A costs less per correct ticket. **At a 90% minimum**, only B qualifies. Four synthetic tickets demonstrate the calculation. Choosing a production router requires representative reviewed tickets and your actual spend.
 
+## Review each new batch in a pull request
+
+For a weekly or monthly audit, [copy this pull request workflow](review-routing.yml) to `.github/workflows/review-routing.yml` in your repository. It uses the same [pinned evaluator](#reuse-the-audit-from-github-actions) as the manual check. Your repository must allow GitHub Actions and this public reusable workflow. Review the files before enabling it. No schedule, installation or extra secrets are needed.
+
+**Try two decisions in one internal pull request.** Start with fictional data. Keep the accuracy floor and costs fixed so that you can see exactly why the decision changes.
+
+1. Add the workflow and copy [sample.json](sample.json) to `audits/current.json` on a branch in your repository. Set `contract.acceptance.min_acceptance_rate` to `0.90`. Commit both files, push the branch and open a pull request.
+2. Open the PR’s **Checks** tab and follow the routing audit to its run summary. Run 1 (A) gets 3/4 and misses the floor. Run 2 (B) gets 4/4 and wins at $0.010 per correct ticket.
+3. In the same PR, change only T3's `router-a` from `null` to `"access"` in the fictional batch. Commit and push. Both now get 4/4. A wins at $0.006 per correct ticket. Check that the summary shows a new batch SHA-256 and the same 90% floor. Keep the original result with its commit.
+
+For later batches, replace `audits/current.json` with reviewed predictions and complete costs, then open a PR. GitHub evaluates the proposed merge on open, update or reopen when the PR diff includes that path. An unrelated commit on the same PR can rerun the same batch. Use the input hash to identify exact repeats. Formatting alone can change the hash. For each new decision, record what changed in the predictions, labels, rule or costs and which result your team reviewed. Fork PRs skip the audit job. Deleting the input leaves no batch to score.
+
+Keep this [path-filtered check](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore) optional. A skipped workflow can leave a required check pending. A successful job means scoring completed, even when no router meets the floor. Review the decision in the summary. Use small PRs and check that a run actually started. Bot-created PRs may require approval.
+
+Use only data appropriate for everyone who can see your repository and its Actions summaries. For private records that must stay on your machine, use the [local comparison](#run-a-recurring-support-ticket-routing-audit-without-installing-loopdose). When a reviewer asks to repeat the check, send the [workflow example](review-routing.yml), the `Workflow used` revision and your floor. They can test the two changes above before switching to their own data. [Optional public feedback](https://github.com/loopdose/loopdose/issues/new?template=reuse.md) can confirm a first use, repeat or handoff without sharing inputs or run details.
+
 ## Reuse the audit from GitHub Actions
 
-**Starting with an empty repository?** You can run the check in your own repository without write access to LoopDose.
+**Prefer to run on demand?** You can run the check in your own repository without write access to LoopDose.
 
 1. Review the [complete manual workflow](https://raw.githubusercontent.com/loopdose/loopdose/3cb33f103bcd017c82482d10eab5ea1566537b27/examples/ticket-classification/audit.yml) and save it as `.github/workflows/audit.yml` on your default branch. Check that your repository allows Actions and calls to this public workflow. The example requests read access to contents and runs only on demand.
 2. With write access to your repository, open **Actions → Audit ticket routing → Run workflow** on the default branch. Keep `public-example` for the first run. With GitHub CLI in your repository, the equivalent is `gh workflow run audit.yml -f batch=public-example`.

@@ -75,3 +75,29 @@ class TicketRoutingAuditTests(unittest.TestCase):
                     eligible = {k: v["cost_per_accepted_micros"] for k, v in result.items()
                                 if v["meets_minimum"]}
                     self.assertEqual(min(eligible, key=eligible.get), "router-" + winner.lower())
+
+    def test_pull_request_replaces_the_batch_at_a_fixed_floor(self):
+        caller = (EXAMPLE / "review-routing.yml").read_text(encoding="utf-8")
+        self.assertIn("uses: loopdose/loopdose/.github/workflows/ticket-routing-audit.yml@e69056fb7076f9d3bd752b315859169bbd1e2d73", caller)
+        self.assertIn("batch: audits/current.json", caller)
+        batch = json.loads((EXAMPLE / "sample.json").read_text(encoding="utf-8"))
+        batch["contract"]["acceptance"]["min_acceptance_rate"] = 0.90
+        ticket = next(row for row in batch["tickets"] if row["id"] == "T3")
+        self.assertIsNone(ticket["router-a"])
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "audits" / "current.json"
+            path.parent.mkdir()
+            for prediction, correct, winner, cost in [
+                    (None, 3, "router-b", 10000), ("access", 4, "router-a", 6000)]:
+                with self.subTest(prediction=prediction):
+                    ticket["router-a"] = prediction
+                    path.write_text(json.dumps(batch), encoding="utf-8")
+                    results = json.loads(subprocess.check_output(
+                        [sys.executable, "-I", "-S", str(EXAMPLE / "compare.py"), str(path)],
+                        cwd=work))
+                    self.assertEqual(results["router-a"]["accepted"], correct)
+                    self.assertEqual(results["router-a"]["meets_minimum"], correct == 4)
+                    eligible = {k: v["cost_per_accepted_micros"] for k, v in results.items()
+                                if v["meets_minimum"]}
+                    self.assertEqual(min(eligible, key=eligible.get), winner)
+                    self.assertEqual(eligible[winner], cost)
