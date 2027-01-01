@@ -46,3 +46,32 @@ class TicketRoutingAuditTests(unittest.TestCase):
                     self.assertEqual(result.stdout, "")
                     self.assertIn("distinct nonempty string ID", result.stderr)
                     self.assertNotIn("case-private", result.stderr)
+
+    def test_manual_example_and_notebook_match_the_evaluator(self):
+        caller = (EXAMPLE / "audit.yml").read_text(encoding="utf-8")
+        self.assertIn("default: public-example", caller)
+        self.assertIn("batch: ${{ inputs.batch }}", caller)
+        self.assertIn("ticket-routing-audit.yml@e69056fb7076f9d3bd752b315859169bbd1e2d73", caller)
+        notebook = json.loads((EXAMPLE / "audit.ipynb").read_text(encoding="utf-8"))
+        preview, export = ["".join(c["source"]) for c in notebook["cells"]
+                           if c["cell_type"] == "code"]
+        original = json.loads((EXAMPLE / "sample.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as work:
+            for floor, winner in [(75, "A"), (76, "B"), (90, "B"), (100, "B")]:
+                with self.subTest(floor=floor):
+                    code = preview.replace("minimum_percent = 75", f"minimum_percent = {floor}")
+                    output = subprocess.check_output(
+                        [sys.executable, "-I", "-S", "-c", code + "\n" + export],
+                        cwd=work, text=True)
+                    message, data = output.split("{", 1)
+                    self.assertIn(f"At {floor}% choose {winner}", message)
+                    path = Path(work) / "example.json"
+                    path.write_text("{" + data, encoding="utf-8")
+                    original["contract"]["acceptance"]["min_acceptance_rate"] = floor / 100
+                    self.assertEqual(json.loads("{" + data), original)
+                    result = json.loads(subprocess.check_output(
+                        [sys.executable, "-I", "-S", str(EXAMPLE / "compare.py"), str(path)],
+                        cwd=work))
+                    eligible = {k: v["cost_per_accepted_micros"] for k, v in result.items()
+                                if v["meets_minimum"]}
+                    self.assertEqual(min(eligible, key=eligible.get), "router-" + winner.lower())

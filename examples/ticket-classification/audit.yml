@@ -1,0 +1,23 @@
+# Review and save as .github/workflows/audit.yml on your default branch.
+# Public example: four fictional tickets, minimum accuracy 75%, A wins.
+# For another batch, supply a committed JSON path in the selected ref.
+# https://github.com/loopdose/loopdose/blob/main/examples/ticket-classification/README.md#reuse-the-audit-from-github-actions
+name: Audit ticket routing
+
+'on':
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: Reviewed JSON path in this repository or public-example
+        type: string
+        required: true
+        default: public-example
+
+permissions:
+  contents: read
+
+jobs:
+  routing_audit:
+    uses: loopdose/loopdose/.github/workflows/ticket-routing-audit.yml@e69056fb7076f9d3bd752b315859169bbd1e2d73
+    with:
+      batch: ${{ inputs.batch }}
