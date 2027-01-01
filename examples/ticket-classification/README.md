@@ -1,6 +1,8 @@
-# Compare customer support ticket classification offline
+# Cost per correctly routed support ticket
 
-Which router should handle the next batch if you need at least 75% of tickets in the correct queue? This example uses four fictional reviewed labels and two sets of saved predictions. You can audit every row in [sample.json](sample.json) and run [compare.py](compare.py) from a checkout. Only Python's standard library and the SDK source in this repository are needed. The example makes no network requests.
+Which ticket router should handle the next batch? Set the minimum fraction of tickets that must reach their reviewed queue. For each qualifying router, divide **all spend on the batch** by **the number of distinct tickets routed correctly**. Include paid retries and human review. A failed or missing assignment stays in the accuracy denominator.
+
+Compare the four fictional reviewed labels and two sets of saved predictions in [sample.json](sample.json), or run [compare.py](compare.py) from a checkout. Use Python 3.9+ and the SDK source in this repository. The example makes no network requests.
 
 ## Reproduce the decision
 
