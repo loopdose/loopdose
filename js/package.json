@@ -1,7 +1,7 @@
 {
   "name": "loopdose",
   "version": "0.4.1",
-  "description": "Client and local verifier for Loopdose: capability index, measured outcomes, Task Contracts, Outcome Receipts and quotes",
+  "description": "Compare AI tools and workflows by cost per successful result. Verify outputs, apply portable acceptance rules and build reusable evidence for AI agents.",
   "type": "module",
   "exports": "./index.js",
   "types": "./index.d.ts",
@@ -25,7 +25,7 @@
   "keywords": [
     "mcp",
     "ai-agents",
-    "capability-index",
+    "ai-evaluation",
     "pricing",
     "discovery"
   ],
