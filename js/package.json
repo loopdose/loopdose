@@ -1,6 +1,6 @@
 {
   "name": "loopdose",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Compare AI tools and workflows by cost per successful result. Verify outputs, apply portable acceptance rules and build reusable evidence for AI agents.",
   "type": "module",
   "exports": "./index.js",
