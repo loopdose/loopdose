@@ -8,7 +8,7 @@ Start with the four fictional tickets in [sample.json](sample.json) or supply yo
 
 <a id="reproduce-the-decision"></a>
 
-## Run a recurring support ticket routing audit without installing LoopDose
+## Run a recurring support ticket routing audit without installing Loopdose
 
 [Download the SDK source ZIP](https://github.com/loopdose/loopdose/archive/cdcb16d6d4afe1f81fc7dd533be8fba7d411629e.zip) and extract it, or use an existing checkout. From its root, run the public example, then repeat with your team's saved batch:
 
@@ -17,7 +17,7 @@ python3 -I -S examples/ticket-classification/compare.py
 python3 -I -S examples/ticket-classification/compare.py "path/to/this-week.json"
 ```
 
-If you saved an older ZIP, use the revision linked here for duplicate-ID checks. On Windows, use `py -3` in place of `python3`. Isolated mode uses the evaluator and SDK in this copy. No package install, API key or LoopDose account is required. For repeated local audits, keep the same checkout and command and supply the new reviewed batch each time. The JSON output contains aggregate results for each router. To reproduce a historical decision, keep the SDK commit, the input revision and the accuracy floor alongside that output. Keep individual tickets with the team that owns them.
+If you saved an older ZIP, use the revision linked here for duplicate-ID checks. On Windows, use `py -3` in place of `python3`. Isolated mode uses the evaluator and SDK in this copy. No package install, API key or Loopdose account is required. For repeated local audits, keep the same checkout and command and supply the new reviewed batch each time. The JSON output contains aggregate results for each router. To reproduce a historical decision, keep the SDK commit, the input revision and the accuracy floor alongside that output. Keep individual tickets with the team that owns them.
 
 A ticket passes when its predicted queue matches the reviewed queue under the SDK's text field rule. Give each distinct ticket one row with a unique, nonempty string `id`. The linked ZIP and the reusable workflow reject missing, blank, non-string or duplicate IDs before scoring. They ignore surrounding whitespace when checking uniqueness. Consolidate retries into one final assignment per ticket and include all attempts in batch costs. Include one prediction per router on that row. A missing prediction fails. Costs below are assumed batch costs in USD, including the failed attempt.
 
@@ -60,7 +60,7 @@ Use only data appropriate for everyone who can see your repository and its Actio
 
 ## Reuse the audit from GitHub Actions
 
-**Prefer to run on demand?** You can run the check in your own repository without write access to LoopDose.
+**Prefer to run on demand?** You can run the check in your own repository without write access to Loopdose.
 
 1. Review the [complete manual workflow](https://raw.githubusercontent.com/loopdose/loopdose/3cb33f103bcd017c82482d10eab5ea1566537b27/examples/ticket-classification/audit.yml) and save it as `.github/workflows/audit.yml` on your default branch. Check that your repository allows Actions and calls to this public workflow. The example requests read access to contents and runs only on demand.
 2. With write access to your repository, open **Actions → Audit ticket routing → Run workflow** on the default branch. Keep `public-example` for the first run. With GitHub CLI in your repository, the equivalent is `gh workflow run audit.yml -f batch=public-example`.
@@ -79,11 +79,11 @@ routing_audit:
     batch: public-example
 ```
 
-**What will run in my repository?** Review the [pinned workflow](https://github.com/loopdose/loopdose/blob/e69056fb7076f9d3bd752b315859169bbd1e2d73/.github/workflows/ticket-routing-audit.yml) before enabling it. Both checkouts use the [same GitHub action](https://github.com/actions/checkout/blob/3d3c42e5aac5ba805825da76410c181273ba90b1/action.yml) with `persist-credentials: false`. One reads the [calculator and sample](https://github.com/loopdose/loopdose/tree/9a48a5d75056be65cc76732048d3701fe9675c83/examples/ticket-classification) and [Python SDK](https://github.com/loopdose/loopdose/tree/9a48a5d75056be65cc76732048d3701fe9675c83/python/src/loopdose) at a fixed commit. The other reads your repository at the event revision only when you supply a file. The job uses the runner's Python and needs no package install, LoopDose account or additional secrets. The runner image and its Python version can change.
+**What will run in my repository?** Review the [pinned workflow](https://github.com/loopdose/loopdose/blob/e69056fb7076f9d3bd752b315859169bbd1e2d73/.github/workflows/ticket-routing-audit.yml) before enabling it. Both checkouts use the [same GitHub action](https://github.com/actions/checkout/blob/3d3c42e5aac5ba805825da76410c181273ba90b1/action.yml) with `persist-credentials: false`. One reads the [calculator and sample](https://github.com/loopdose/loopdose/tree/9a48a5d75056be65cc76732048d3701fe9675c83/examples/ticket-classification) and [Python SDK](https://github.com/loopdose/loopdose/tree/9a48a5d75056be65cc76732048d3701fe9675c83/python/src/loopdose) at a fixed commit. The other reads your repository at the event revision only when you supply a file. The job uses the runner's Python and needs no package install, Loopdose account or additional secrets. The runner image and its Python version can change.
 
 For a reviewed batch in an existing workflow, replace `public-example` with a repository-relative path such as `audits/current.json` in the [sample format](sample.json).
 
-**Cross-repository example.** [The receiving job](https://github.com/loopdose/benchmarks/actions/runs/53118566588/job/164488419765) in LoopDose's benchmarks repository verified a [different five-ticket batch](https://github.com/loopdose/benchmarks/blob/008cb1a9e3ef8bcbde4f4ffe174d185e404ac669/evaluation/ticket-routing/batch.json) at 90%. A was cheaper but missed the floor (4/5). B qualified (5/5, $0.012 per correct ticket). Both repositories belong to LoopDose.
+**Cross-repository example.** [The receiving job](https://github.com/loopdose/benchmarks/actions/runs/53118566588/job/164488419765) in Loopdose's benchmarks repository verified a [different five-ticket batch](https://github.com/loopdose/benchmarks/blob/008cb1a9e3ef8bcbde4f4ffe174d185e404ac669/evaluation/ticket-routing/batch.json) at 90%. A was cheaper but missed the floor (4/5). B qualified (5/5, $0.012 per correct ticket). Both repositories belong to Loopdose.
 
 Read the decision in the run summary. Numbered rows follow the order of the input's `runs`. A downstream job can read the JSON array in `needs.routing_audit.outputs.results`. The ranking uses the exact total divided by the number correct. The displayed per-ticket prices are truncated to whole USD micros. A missing cost on a qualifying run leaves the choice open.
 
@@ -97,7 +97,7 @@ If you have permission to share public feedback, you can [describe how you found
 
 ## Run it in your existing GitHub Actions audit
 
-If this job generates the predictions, add the [ticket routing action](https://github.com/loopdose/ticket-routing-audit/tree/f45fedc794d9fe6fa3cdeea55787f287a2c8f8bb) **after** it writes `audits/current.json`. Use a Linux runner with Bash and Python 3.9+. GitHub fetches the action. Scoring uses bundled code and needs no pip install or LoopDose account.
+If this job generates the predictions, add the [ticket routing action](https://github.com/loopdose/ticket-routing-audit/tree/f45fedc794d9fe6fa3cdeea55787f287a2c8f8bb) **after** it writes `audits/current.json`. Use a Linux runner with Bash and Python 3.9+. GitHub fetches the action. Scoring uses bundled code and needs no pip install or Loopdose account.
 
 ```yaml
 - name: Compare reviewed support ticket routes
