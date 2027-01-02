@@ -1,18 +1,46 @@
 # Loopdose
 
-**Should we switch models?** Compare saved outputs from two models or workflows on the same reviewed inputs. Set a minimum quality level first. Among the options that meet it, compare **total cost per correct result**, including failures, retries and human review.
+### Where should your AI agent spend its next dollar?
 
-[Try the example](#when-a-lower-bill-costs-more) · [Check your own runs](#check-your-own-runs) · [Support tickets](#customer-support-ticket-classification) · [PDF invoice OCR](#pdf-invoice-ocr-benchmark--accuracy-and-cost-per-correct-invoice)
+**Independent economic intelligence for AI agents and the people who operate them.**
+
+Loopdose helps agents and teams discover alternatives, compare the real cost of getting a task right, and verify whether the work was worth paying for.
+
+Compare AI models, APIs, specialized tools, local software and complete workflows under the same acceptance rules.
+
+Make a decision before spending. Verify it afterwards. Reuse the evidence next time.
+
+[Explore Loopdose](https://loopdose.com) · [Evaluate your own results](https://github.com/loopdose/loopdose/tree/main/skills/loopdose) · [Public benchmarks](https://github.com/loopdose/benchmarks) · [Python](https://pypi.org/project/loopdose/) · [JavaScript](https://www.npmjs.com/package/loopdose)
+
+## What does a successful result actually cost?
+
+A cheaper model can make your operation more expensive.
+
+The price of an API call tells you how much you paid to try. Your business needs to know how much it paid to succeed.
+
+**Cost per successful result = Total attributable cost ÷ Results that meet your acceptance rule**
+
+Include provider charges, computation, failed attempts, retries, corrections and human review.
+
+Missing costs remain unknown. Evidence is evaluated within its documented scope.
+
+## One task. Different ways to get it done.
+
+Imagine an agent needs to process 20,000 invoices. It could use a general-purpose AI model, a specialized document extraction API, open-source software running locally, a combination of models and deterministic software, or an automated workflow with human review.
+
+Which approach should it choose? That depends on the required accuracy, the total cost of each approach and the evidence available.
 
 ## When a lower bill costs more
 
-A team requires 87.5% accuracy. A model that cuts the bill by 10% **raises the cost per correct invoice by 2.86%**. What price would change that decision?
+| Workflow | Successful results | Total cost | Cost per success |
+|---|---:|---:|---:|
+| Current workflow | 20,000 | €2,500 | €0.1250 |
+| Alternative A | 17,500 | €2,250 | €0.1286 |
+| Alternative B | 17,500 | €1,750 | €0.1000 |
 
-| Same 20,000 synthetic invoice records | Correct | Batch spend | Cost per correct invoice | Decision |
-| --- | ---: | ---: | ---: | --- |
-| Current model | 20,000 | €2,500 | €0.125 | Baseline |
-| Candidate | 17,500 | €2,250 | €0.128571 | Keep current |
-| Same candidate, lower quote | 17,500 | €1,750 | €0.100 | Switch at this price |
+A and B are two quotes for the same candidate. Alternative A reduces spending by 10% while increasing the cost per successful result by 2.86%. Alternative B becomes economically preferable if your acceptance requirements allow it. Raise the minimum success rate to 90%, and neither alternative qualifies.
+
+*Illustrative simulation using 20,000 synthetic invoice records and fictional costs. The reproducible document benchmark uses a separate dataset.*
 
 The break-even quote is **€2,187.50** (17,500 × €0.125). Below that, the candidate costs less per correct invoice. Raise the minimum to 90% and the candidate fails at either price.
 
@@ -69,6 +97,14 @@ PY
 
 </details>
 
+## How Loopdose works
+
+1. **Define success.** Describe the task, acceptance criteria, quality requirements and economic constraints in a reusable Task Contract.
+2. **Discover alternatives.** Explore available capabilities, documented prices and measured outcomes where comparable evidence exists.
+3. **Compare results.** Evaluate existing outputs against the same references and acceptance rules. Measure the cost of the complete workflow, including unsuccessful attempts.
+4. **Verify the decision.** Check whether the chosen approach delivered the expected results. Identify missing evidence, unexpected costs and quality regressions.
+5. **Reuse the evidence.** Keep the acceptance rule and the resulting evidence for future decisions. Repeat the comparison when a model, price, provider or workflow changes. Share a reproducible result with another agent or team when authorized.
+
 ## Check your own runs
 
 Prepare [two private JSON files](skills/loopdose/references/input.md) with the same IDs, verified references, rule and currency. For saved trial verdicts, use `field_match` on a text field called `verdict`, with `pass` as the reference and the observed verdict as output. Keep files outside the checkout. From this repository's root with Python 3.9+ on macOS or Linux, replace both paths below. The command uses the bundled SDK without installation and disables reporting.
@@ -81,6 +117,46 @@ PYTHONPATH=python/src LOOPDOSE_CONFIG_DIR="$(mktemp -d)" LOOPDOSE_USAGE_STATS=0 
 Count all attempts in spend, including failures. Leave unknown costs unset. A missing cost leaves the full cost unknown, and zero correct results make cost per correct result undefined.
 
 Record what you chose and what change would reverse it. Keep the rule for the next run with `--share` and `--rule` as described below. If another team wants to check its own case, link to [this method](https://github.com/loopdose/loopdose) and identify the revision you used. With permission, [tell us if it helped or where you stopped](https://github.com/loopdose/loopdose/issues/new?template=reuse.md). Feedback is public. Omit figures, files, identifiers and private details.
+
+## Built for agents and their operators
+
+| Access | What you can do |
+|---|---|
+| MCP | Discover capabilities and inspect available economic evidence. |
+| A2A | Discover and communicate with the Loopdose agent. |
+| REST API | Access capabilities and measured outcomes programmatically. |
+| Python SDK | Verify results, measure costs and build reusable evidence. |
+| JavaScript SDK | Verify outputs and evaluate acceptance rules. |
+| Agent Skill | Guide an agent through an economic comparison. |
+| GitHub Actions | Repeat supported checks as part of your existing development workflow. |
+
+## Already using Langfuse, Braintrust or another evaluation platform?
+
+Keep your existing evaluation workflow. Use Loopdose to apply a consistent acceptance rule to saved results, account for additional operational costs and compare alternatives across providers.
+
+Evaluate both versions on the same cases. Check which results meet the agreed requirements. Include retries, failed attempts and human intervention. Calculate the cost per successful result. Record the decision and the conditions that would change it.
+
+The existing Python scorer supports structured evaluation inputs. For a [Langfuse experiment](https://langfuse.com/docs/evaluation/experiments/compare-experiments), confirm which model or fallback actually ran. Match item IDs across the same dataset version. Map the saved outputs and references to the [local batch format](skills/loopdose/references/input.md). Use one ID per case and trial, and count billed retries once. Keep evaluation costs separate from production costs. If only averages are available, report the gap before recommending a switch.
+
+[Check your own runs](#check-your-own-runs) · [Connect an agent](#connect-your-agent-read-only-mcp)
+
+## Explore working examples
+
+- [Document extraction benchmark](https://github.com/loopdose/benchmarks)
+- [Ticket classification](https://github.com/loopdose/loopdose/tree/main/examples/ticket-classification)
+- [Local evaluation recipe](https://github.com/loopdose/loopdose/tree/main/skills/loopdose)
+
+## Independent by design
+
+You define what success means. Every alternative is evaluated under the same rule. Documented prices and measured results are distinguished. Unknown costs stay unknown. Local verification can run without sending your documents. Sharing evidence requires permission. Loopdose does not execute purchases or control your funds.
+
+## The long-term vision
+
+AI agents will increasingly decide which models, tools, services and other agents deserve to be paid.
+
+Those decisions need independent, comparable and reusable economic evidence.
+
+**Our goal is to make the cost of a successful result a common reference for the AI economy.**
 
 ## Customer support ticket classification
 

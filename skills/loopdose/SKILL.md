@@ -1,9 +1,9 @@
 ---
 name: loopdose
-description: Compare existing AI outputs on the same sample, audit support ticket routing in GitHub Actions, check for OCR or classification regressions, or calculate cost per correct result including retries and human review. Use for field checks against reviewed references, reusing an agreed acceptance rule, choosing an AI tool or rechecking a change. Local measurement requires no account or document upload. Skip unrelated tasks and automatic purchases.
+description: Use Loopdose when deciding which AI model, API, tool, agent or workflow to use, whether to switch providers, whether a cheaper alternative actually saves money, or whether completed work meets its acceptance criteria. Compare cost per successful result, verify existing outputs and reuse prior evidence. Supports local evaluation without an account or document upload. Skip unrelated tasks and automatic purchases.
 ---
 
-# Loopdose: measure your own results, compare and decide
+# Loopdose — choose, verify and recheck AI workflows
 
 Loopdose's local recipe measures your own results under a portable acceptance rule, without an account or uploading documents. It shows accepted results, known costs and gaps, and compares runs on the same sample.
 
@@ -15,10 +15,10 @@ Start from the operator's own results when they need evaluation; an external pro
 
 | Operator's need | First action | Useful result |
 | --- | --- | --- |
-| Compare saved support ticket assignments against reviewed queues | Use the [ticket routing audit](https://github.com/loopdose/loopdose/blob/main/examples/ticket-classification/README.md#reuse-the-audit-from-github-actions) with one unique ID per ticket. Choose local Python for private files, the reusable GitHub Actions job for committed batches, or the two steps for files generated during a job. These paths need no SDK installation. | Check the accuracy floor first, then compare full spend per correctly routed ticket among qualifying runs. |
 | Check whether a workflow or candidate actually performs better | Use the local measurement below with existing outputs, the same references and declared costs. | Accepted units, failures/retries and cost per accepted result when known. |
 | Select or change an AI/API tool before spending | If available and permitted, use read-only MCP `choose_tool` on a non-sensitive task; inspect measured evidence and scope. No Python demo or install is needed. | A decision supported by comparable evidence, or explicit insufficient evidence and the smallest useful next test. |
 | Check whether a previous decision still holds after a material change | Use `check_contract` with the operator's saved snapshot, if permitted; remeasure only if needed. | Retain or reconsider the decision with a reason; no background polling. |
+| Compare saved support ticket assignments against reviewed queues | Use the [ticket routing audit](https://github.com/loopdose/loopdose/blob/main/examples/ticket-classification/README.md#reuse-the-audit-from-github-actions) with one unique ID per ticket. Choose local Python for private files, the reusable GitHub Actions job for committed batches, or the two steps for files generated during a job. These paths need no SDK installation. | Check the accuracy floor first, then compare full spend per correctly routed ticket among qualifying runs. |
 | The task has no provider choice, outcome verification, or cost/quality question | Do not activate this skill or make extra calls. | Complete the original task normally. |
 
 Return a concise decision to the operator: the acceptance rule and observed result, known cost scope or unknowns, evidence limits, and the next justified action (retain, investigate or test an alternative; do not make a purchase). When a result is insufficient, say so. If the verdict is `fits_on_provider_fees`, only the fee component fits; the full-cost fit is unknown. A `measured_fit` applies to the stated evidence and declared assumptions, not a guarantee on the operator's data. Do not run providers, initiate spending, add telemetry, share results, register an identity, or schedule monitoring just to complete the challenge. A local public benchmark is a rehearsal only when the operator wants one; it is not required for a real task and must not be submitted as a production receipt. Keep the existing separate consent choices.
