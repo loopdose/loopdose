@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "loopdose"
-version = "0.7.0"
+version = "0.7.1"
 description = "Measure the cost per successful result of AI models, APIs and workflows. Verify outputs locally, compare alternatives under the same acceptance rules and generate reusable economic evidence."
 readme = "README.md"
 requires-python = ">=3.9"

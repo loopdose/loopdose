@@ -17,7 +17,7 @@ from .verify import MAX_TASK_LENGTH, _task_text
 from .verify import (CONTRACT_VERSION, ContractError, cost_per_accepted, norm_date, norm_id,  # noqa: F401
                      norm_number, norm_text, validate_contract, verify_run)
 
-__version__ = "0.7.0"
+__version__ = "0.7.1"
 DEFAULT_ENDPOINT = "https://loopdose.com/mcp"
 
 
