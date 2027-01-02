@@ -107,6 +107,8 @@ PY
 
 ## Check your own runs
 
+Have a CSV of reviewed outcomes? [Compare pass rates and costs offline](#offline-csv-comparison) with the bundled Python SDK.
+
 Prepare [two private JSON files](skills/loopdose/references/input.md) with the same IDs, verified references, rule and currency. For saved trial verdicts, use `field_match` on a text field called `verdict`, with `pass` as the reference and the observed verdict as output. Keep files outside the checkout. From this repository's root with Python 3.9+ on macOS or Linux, replace both paths below. The command uses the bundled SDK without installation and disables reporting.
 
 ```sh
@@ -117,6 +119,82 @@ PYTHONPATH=python/src LOOPDOSE_CONFIG_DIR="$(mktemp -d)" LOOPDOSE_USAGE_STATS=0 
 Count all attempts in spend, including failures. Leave unknown costs unset. A missing cost leaves the full cost unknown, and zero correct results make cost per correct result undefined.
 
 Record what you chose and what change would reverse it. Keep the rule for the next run with `--share` and `--rule` as described below. If another team wants to check its own case, link to [this method](https://github.com/loopdose/loopdose) and identify the revision you used. With permission, [tell us if it helped or where you stopped](https://github.com/loopdose/loopdose/issues/new?template=reuse.md). Feedback is public. Omit figures, files, identifiers and private details.
+
+### Offline CSV comparison
+
+<details>
+<summary>Compare two workflows from a CSV of reviewed outcomes with Python 3.9+ on macOS or Linux</summary>
+
+**Which workflow costs less per successful task?** A pass rate is the share of jobs that met your rule. Set the minimum acceptance rate before comparing spend. In this fictional example both workflows meet the 80% target. The alternative saves 15% on the bill and costs **6.25% more per success**.
+
+| Workflow | Pass rate | Total cost | Cost per pass |
+|---|---:|---:|---:|
+| Current | 5/5 | $4.00 | $0.80 |
+| Alternative | 4/5 | $3.40 | $0.85 |
+
+Keep the current workflow. With four passes, the alternative breaks even at **$3.20** including review. If the minimum rises to 90%, the alternative fails the quality check at any price.
+
+Run from the SDK repository root. This example converts the CSV to two temporary JSON files and calls the existing evaluator locally. It requires no package installation, model calls or uploads.
+
+```sh
+PYTHONPATH=python/src LOOPDOSE_USAGE_STATS=0 LOOPDOSE_SHARE_RECEIPTS=0 LOOPDOSE_SHARE_ROUTE=0 python3 - <<'PY'
+import csv, io, json, os, subprocess, sys, tempfile
+from pathlib import Path
+
+source = io.StringIO("""id,current,alternative
+a,pass,pass
+b,pass,pass
+c,pass,fail
+d,pass,pass
+e,pass,pass
+""")
+minimum = 0.80
+# Full batch costs in USD. Only enter zero when that component is known to be zero.
+costs = {
+    "current": dict(provider=4, review=0, compute=0, correction=0, setup=0, other=0),
+    "alternative": dict(provider=2.90, review=0.50, compute=0, correction=0, setup=0, other=0),
+}
+mode = "synthetic_benchmark"
+contract = {"task": "Check final job verdicts", "unit": "job", "acceptance": {
+    "verifier": "field_match", "min_acceptance_rate": minimum,
+    "fields": [{"name": "verdict", "type": "text"}]}}
+
+with source:
+    reader = csv.reader(source, strict=True)
+    if next(reader, None) != ["id", "current", "alternative"]:
+        raise ValueError("Expected id,current,alternative")
+    rows = {}
+    for key, current, alternative in reader:
+        key = key.strip()
+        if not key or len(key) > 80 or key in rows:
+            raise ValueError("Expected unique IDs of 1 to 80 characters")
+        if not {current, alternative} <= {"pass", "fail"}:
+            raise ValueError("Expected pass or fail for each run")
+        rows[key] = (current, alternative)
+    if not 1 <= len(rows) <= 10_000:
+        raise ValueError("Expected 1 to 10,000 jobs")
+
+with tempfile.TemporaryDirectory() as folder:
+    os.environ["LOOPDOSE_CONFIG_DIR"] = folder
+    paths = []
+    for i, name in enumerate(("current", "alternative")):
+        items = [{"id": key, "reference": {"verdict": "pass"},
+                  "output": {"verdict": pair[i]}} for key, pair in rows.items()]
+        path = Path(folder) / (name + ".json")
+        path.write_text(json.dumps(dict(contract=contract, items=items, currency="USD",
+                                        costs=costs[name], evidence_mode=mode)), encoding="utf-8")
+        paths.append(path)
+    raw = subprocess.check_output([sys.executable, "skills/loopdose/scripts/measure.py",
+                                   "--input", paths[0], "--candidate", paths[1]])
+    print(*json.loads(raw)["summary"], sep="\n")
+PY
+```
+
+For your own data, replace the entire `source = io.StringIO(...)` assignment with `source = open("/private/jobs.csv", encoding="utf-8-sig", newline="")`. Use the exact header above and one unique ID per job, with a final reviewed `pass` or `fail` for each workflow. Check that the file covers every intended job, including failures. Include the price of retries in the totals and keep one row per job.
+
+Replace both cost breakdowns with your batch totals in USD, set `minimum` to your threshold and use `mode = "production_reported"` for real production data. Use `None` for an unknown cost. If the full cost is unknown or no jobs pass, leave the price comparison open. A passing verdict reflects your checks. Loopdose does not regrade the underlying work.
+
+</details>
 
 ## Built for agents and their operators
 
